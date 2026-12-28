@@ -1,17 +1,18 @@
 name: APK
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: KorkmazTVLauncher
+    env:
+      KEYSTORE_B64: ${{ secrets.KORKMAZ_KEYSTORE_B64 }}
+      KORKMAZ_KEYSTORE_PASS: ${{ secrets.KORKMAZ_KEYSTORE_PASS }}
     steps:
       - uses: actions/checkout@v4
-      - name: Projeyi bul
-        run: |
-          ls -la
-          for z in *.zip; do [ -f "$z" ] && unzip -o "$z"; done
-          f=$(find . -name settings.gradle.kts | head -n 1)
-          [ -n "$f" ] || { echo "::error::Proje yok, zip yüklenmemiş"; exit 1; }
-          echo "DIR=$(dirname "$f")" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -19,9 +20,37 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - run: gradle assembleDebug --no-daemon
-        working-directory: ${{ env.DIR }}
+
+      # Imza anahtari tanimli degilse yalnizca deneme APK'si uretilir.
+      - name: Deneme APK
+        if: env.KEYSTORE_B64 == ''
+        run: gradle assembleDebug --no-daemon
+      - name: Imzali APK
+        if: env.KEYSTORE_B64 != ''
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/korkmaz.keystore"
+          KORKMAZ_KEYSTORE="$RUNNER_TEMP/korkmaz.keystore" gradle assembleRelease --no-daemon
+          rm "$RUNNER_TEMP/korkmaz.keystore"
       - uses: actions/upload-artifact@v4
         with:
           name: KorkmazTV-APK
-          path: '**/app/build/outputs/apk/debug/app-debug.apk'
+          path: KorkmazTVLauncher/app/build/outputs/apk/*/*.apk
+
+      # main dalinda surum numarasi yeniyse yayinlanir; TV'ler surum.json'u buradan okur.
+      - name: Yayinla
+        if: env.KEYSTORE_B64 != '' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd app/build/outputs/apk/release
+          kod=$(jq -r '.elements[0].versionCode' output-metadata.json)
+          ad=$(jq -r '.elements[0].versionName' output-metadata.json)
+          if gh release view "v$ad" >/dev/null 2>&1; then echo "v$ad zaten yayinda"; exit 0; fi
+          mv app-release.apk korkmaz-tv.apk
+          jq -n --argjson kod "$kod" --arg ad "$ad" \
+            --arg apk "https://github.com/$GITHUB_REPOSITORY/releases/download/v$ad/korkmaz-tv.apk" \
+            --arg sha256 "$(sha256sum korkmaz-tv.apk | cut -d' ' -f1)" \
+            --rawfile notlar "$GITHUB_WORKSPACE/KorkmazTVLauncher/YENILIKLER.txt" \
+            '{kod: $kod, ad: $ad, apk: $apk, sha256: $sha256, notlar: ($notlar | rtrimstr("\n"))}' > surum.json
+          gh release create "v$ad" korkmaz-tv.apk surum.json --title "KORKMAZ TV $ad" \
+            --notes-file "$GITHUB_WORKSPACE/KorkmazTVLauncher/YENILIKLER.txt"

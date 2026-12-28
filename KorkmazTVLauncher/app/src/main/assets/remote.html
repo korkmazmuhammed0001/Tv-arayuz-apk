@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#FFFFFF">
+<meta name="robots" content="noindex">
+<script>
+  // Sayfa cizilmeden once son bilinen temayi uygula (beyaz/siyah yanip sonmesin).
+  try { document.documentElement.className = localStorage.getItem('tema') || 'siyah'; } catch (e) {}
+</script>
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TV Kumanda">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/logo.png">
+<link rel="apple-touch-icon" href="/logo.png">
+<title>KORKMAZ TV</title>
+<link rel="stylesheet" href="/stil.css?v={{SURUM}}">
+</head>
+<body>
+<!-- Simgeler: Material Symbols Rounded (Apache License 2.0, Google) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-ay" viewBox="0 -960 960 960"><path d="M480-120q-151 0-255.5-104.5T120-480q0-138 90-239.5T440-838q13-2 23 3.5t16 14.5q6 9 6.5 21t-7.5 23q-17 26-25.5 55t-8.5 61q0 90 63 153t153 63q31 0 61.5-9t54.5-25q11-7 22.5-6.5T819-479q10 5 15.5 15t3.5 24q-14 138-117.5 229T480-120Zm0-80q88 0 158-48.5T740-375q-20 5-40 8t-40 3q-123 0-209.5-86.5T364-660q0-20 3-40t8-40q-78 32-126.5 102T200-480q0 116 82 198t198 82Zm-10-270Z"/></symbol>
+<symbol id="i-gunes" viewBox="0 -960 960 960"><path d="M480-360q50 0 85-35t35-85q0-50-35-85t-85-35q-50 0-85 35t-35 85q0 50 35 85t85 35Zm0 80q-83 0-141.5-58.5T280-480q0-83 58.5-141.5T480-680q83 0 141.5 58.5T680-480q0 83-58.5 141.5T480-280ZM80-440q-17 0-28.5-11.5T40-480q0-17 11.5-28.5T80-520h80q17 0 28.5 11.5T200-480q0 17-11.5 28.5T160-440H80Zm720 0q-17 0-28.5-11.5T760-480q0-17 11.5-28.5T800-520h80q17 0 28.5 11.5T920-480q0 17-11.5 28.5T880-440h-80ZM480-760q-17 0-28.5-11.5T440-800v-80q0-17 11.5-28.5T480-920q17 0 28.5 11.5T520-880v80q0 17-11.5 28.5T480-760Zm0 720q-17 0-28.5-11.5T440-80v-80q0-17 11.5-28.5T480-200q17 0 28.5 11.5T520-160v80q0 17-11.5 28.5T480-40ZM226-678l-43-42q-12-11-11.5-28t11.5-29q12-12 29-12t28 12l42 43q11 12 11 28t-11 28q-11 12-27.5 11.5T226-678Zm494 495-42-43q-11-12-11-28.5t11-27.5q11-12 27.5-11.5T734-282l43 42q12 11 11.5 28T777-183q-12 12-29 12t-28-12Zm-42-495q-12-11-11.5-27.5T678-734l42-43q11-12 28-11.5t29 11.5q12 12 12 29t-12 28l-43 42q-12 11-28 11t-28-11ZM183-183q-12-12-12-29t12-28l43-42q12-11 28.5-11t27.5 11q12 11 11.5 27.5T282-226l-42 43q-11 12-28 11.5T183-183Zm297-297Z"/></symbol>
+<symbol id="i-guc" viewBox="0 -960 960 960"><path d="M440-480v-320q0-17 11.5-28.5T480-840q17 0 28.5 11.5T520-800v320q0 17-11.5 28.5T480-440q-17 0-28.5-11.5T440-480Zm40 360q-74 0-139.5-28.5T226-226q-49-49-77.5-114.5T120-480q0-69 25.5-132.5T217-726q11-12 28-12t29 12q11 11 10 27.5T272-669q-34 38-53 86.5T200-480q0 116 82 198t198 82q117 0 198.5-82T760-480q0-54-19-103.5T687-671q-11-12-11.5-28t10.5-27q12-12 29-12t28 12q47 50 72 113.5T840-480q0 74-28.5 139.5t-77 114.5q-48.5 49-114 77.5T480-120Z"/></symbol>
+<symbol id="i-yukari" viewBox="0 -960 960 960"><path d="M480-528 324-372q-11 11-28 11t-28-11q-11-11-11-28t11-28l184-184q12-12 28-12t28 12l184 184q11 11 11 28t-11 28q-11 11-28 11t-28-11L480-528Z"/></symbol>
+<symbol id="i-asagi" viewBox="0 -960 960 960"><path d="M480-361q-8 0-15-2.5t-13-8.5L268-556q-11-11-11-28t11-28q11-11 28-11t28 11l156 156 156-156q11-11 28-11t28 11q11 11 11 28t-11 28L508-372q-6 6-13 8.5t-15 2.5Z"/></symbol>
+<symbol id="i-geri" viewBox="0 -960 960 960"><path d="m313-440 196 196q12 12 11.5 28T508-188q-12 11-28 11.5T452-188L188-452q-6-6-8.5-13t-2.5-15q0-8 2.5-15t8.5-13l264-264q11-11 27.5-11t28.5 11q12 12 12 28.5T508-715L313-520h447q17 0 28.5 11.5T800-480q0 17-11.5 28.5T760-440H313Z"/></symbol>
+<symbol id="i-ev" viewBox="0 -960 960 960"><path d="M240-200h120v-200q0-17 11.5-28.5T400-440h160q17 0 28.5 11.5T600-400v200h120v-360L480-740 240-560v360Zm-80 0v-360q0-19 8.5-36t23.5-28l240-180q21-16 48-16t48 16l240 180q15 11 23.5 28t8.5 36v360q0 33-23.5 56.5T720-120H560q-17 0-28.5-11.5T520-160v-200h-80v200q0 17-11.5 28.5T400-120H240q-33 0-56.5-23.5T160-200Zm320-270Z"/></symbol>
+<symbol id="i-menu" viewBox="0 -960 960 960"><path d="M160-240q-17 0-28.5-11.5T120-280q0-17 11.5-28.5T160-320h640q17 0 28.5 11.5T840-280q0 17-11.5 28.5T800-240H160Zm0-200q-17 0-28.5-11.5T120-480q0-17 11.5-28.5T160-520h640q17 0 28.5 11.5T840-480q0 17-11.5 28.5T800-440H160Zm0-200q-17 0-28.5-11.5T120-680q0-17 11.5-28.5T160-720h640q17 0 28.5 11.5T840-680q0 17-11.5 28.5T800-640H160Z"/></symbol>
+<symbol id="i-arti" viewBox="0 -960 960 960"><path d="M440-440H240q-17 0-28.5-11.5T200-480q0-17 11.5-28.5T240-520h200v-200q0-17 11.5-28.5T480-760q17 0 28.5 11.5T520-720v200h200q17 0 28.5 11.5T760-480q0 17-11.5 28.5T720-440H520v200q0 17-11.5 28.5T480-200q-17 0-28.5-11.5T440-240v-200Z"/></symbol>
+<symbol id="i-eksi" viewBox="0 -960 960 960"><path d="M240-440q-17 0-28.5-11.5T200-480q0-17 11.5-28.5T240-520h480q17 0 28.5 11.5T760-480q0 17-11.5 28.5T720-440H240Z"/></symbol>
+<symbol id="i-sessiz" viewBox="0 -960 960 960"><path d="M671-177q-11 7-22 13t-23 11q-15 7-30.5 0T574-176q-6-15 1.5-29.5T598-227q7-3 13-6.5t12-7.5L480-368v111q0 27-24.5 37.5T412-228L280-360H160q-17 0-28.5-11.5T120-400v-160q0-17 11.5-28.5T160-600h88L84-764q-11-11-11-28t11-28q11-11 28-11t28 11l680 680q11 11 11 28t-11 28q-11 11-28 11t-28-11l-93-93Zm89-304q0-83-44-151.5T598-735q-15-7-22-21.5t-2-29.5q6-16 21.5-23t31.5 0q97 43 155 131t58 197q0 33-6 65.5T817-353q-8 22-24.5 27.5t-30.5.5q-14-5-22.5-18t-.5-30q11-26 16-52.5t5-55.5ZM591-623q33 21 51 63t18 80v10q0 5-1 10-2 13-14 17t-22-6l-51-51q-6-6-9-13.5t-3-15.5v-77q0-12 10.5-17.5t20.5.5Zm-201-59q-6-6-6-14t6-14l22-22q19-19 43.5-8.5T480-703v63q0 14-12 19t-22-5l-56-56Zm10 328v-94l-72-72H200v80h114l86 86Zm-36-130Z"/></symbol>
+<symbol id="i-rakam" viewBox="0 -960 960 960"><path d="M480-40q-33 0-56.5-23.5T400-120q0-33 23.5-56.5T480-200q33 0 56.5 23.5T560-120q0 33-23.5 56.5T480-40ZM240-760q-33 0-56.5-23.5T160-840q0-33 23.5-56.5T240-920q33 0 56.5 23.5T320-840q0 33-23.5 56.5T240-760Zm0 240q-33 0-56.5-23.5T160-600q0-33 23.5-56.5T240-680q33 0 56.5 23.5T320-600q0 33-23.5 56.5T240-520Zm0 240q-33 0-56.5-23.5T160-360q0-33 23.5-56.5T240-440q33 0 56.5 23.5T320-360q0 33-23.5 56.5T240-280Zm480-480q-33 0-56.5-23.5T640-840q0-33 23.5-56.5T720-920q33 0 56.5 23.5T800-840q0 33-23.5 56.5T720-760ZM480-280q-33 0-56.5-23.5T400-360q0-33 23.5-56.5T480-440q33 0 56.5 23.5T560-360q0 33-23.5 56.5T480-280Zm240 0q-33 0-56.5-23.5T640-360q0-33 23.5-56.5T720-440q33 0 56.5 23.5T800-360q0 33-23.5 56.5T720-280Zm0-240q-33 0-56.5-23.5T640-600q0-33 23.5-56.5T720-680q33 0 56.5 23.5T800-600q0 33-23.5 56.5T720-520Zm-240 0q-33 0-56.5-23.5T400-600q0-33 23.5-56.5T480-680q33 0 56.5 23.5T560-600q0 33-23.5 56.5T480-520Zm0-240q-33 0-56.5-23.5T400-840q0-33 23.5-56.5T480-920q33 0 56.5 23.5T560-840q0 33-23.5 56.5T480-760Z"/></symbol>
+<symbol id="i-klavye" viewBox="0 -960 960 960"><path d="M160-200q-33 0-56.5-23.5T80-280v-400q0-33 23.5-56.5T160-760h640q33 0 56.5 23.5T880-680v400q0 33-23.5 56.5T800-200H160Zm0-80h640v-400H160v400Zm200-40h240q17 0 28.5-11.5T640-360q0-17-11.5-28.5T600-400H360q-17 0-28.5 11.5T320-360q0 17 11.5 28.5T360-320Zm-200 40v-400 400Zm80-280q17 0 28.5-11.5T280-600q0-17-11.5-28.5T240-640q-17 0-28.5 11.5T200-600q0 17 11.5 28.5T240-560Zm120 0q17 0 28.5-11.5T400-600q0-17-11.5-28.5T360-640q-17 0-28.5 11.5T320-600q0 17 11.5 28.5T360-560Zm120 0q17 0 28.5-11.5T520-600q0-17-11.5-28.5T480-640q-17 0-28.5 11.5T440-600q0 17 11.5 28.5T480-560Zm120 0q17 0 28.5-11.5T640-600q0-17-11.5-28.5T600-640q-17 0-28.5 11.5T560-600q0 17 11.5 28.5T600-560Zm120 0q17 0 28.5-11.5T760-600q0-17-11.5-28.5T720-640q-17 0-28.5 11.5T680-600q0 17 11.5 28.5T720-560ZM240-440q17 0 28.5-11.5T280-480q0-17-11.5-28.5T240-520q-17 0-28.5 11.5T200-480q0 17 11.5 28.5T240-440Zm120 0q17 0 28.5-11.5T400-480q0-17-11.5-28.5T360-520q-17 0-28.5 11.5T320-480q0 17 11.5 28.5T360-440Zm120 0q17 0 28.5-11.5T520-480q0-17-11.5-28.5T480-520q-17 0-28.5 11.5T440-480q0 17 11.5 28.5T480-440Zm120 0q17 0 28.5-11.5T640-480q0-17-11.5-28.5T600-520q-17 0-28.5 11.5T560-480q0 17 11.5 28.5T600-440Zm120 0q17 0 28.5-11.5T760-480q0-17-11.5-28.5T720-520q-17 0-28.5 11.5T680-480q0 17 11.5 28.5T720-440Z"/></symbol>
+<symbol id="i-telefon" viewBox="0 -960 960 960"><path d="M280-40q-33 0-56.5-23.5T200-120v-720q0-33 23.5-56.5T280-920h400q33 0 56.5 23.5T760-840v720q0 33-23.5 56.5T680-40H280Zm0-120v40h400v-40H280Zm0-80h400v-480H280v480Zm0-560h400v-40H280v40Zm0 0v-40 40Zm0 640v40-40Z"/></symbol>
+<symbol id="i-uyg" viewBox="0 -960 960 960"><path d="M240-160q-33 0-56.5-23.5T160-240q0-33 23.5-56.5T240-320q33 0 56.5 23.5T320-240q0 33-23.5 56.5T240-160Zm240 0q-33 0-56.5-23.5T400-240q0-33 23.5-56.5T480-320q33 0 56.5 23.5T560-240q0 33-23.5 56.5T480-160Zm240 0q-33 0-56.5-23.5T640-240q0-33 23.5-56.5T720-320q33 0 56.5 23.5T800-240q0 33-23.5 56.5T720-160ZM240-400q-33 0-56.5-23.5T160-480q0-33 23.5-56.5T240-560q33 0 56.5 23.5T320-480q0 33-23.5 56.5T240-400Zm240 0q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm240 0q-33 0-56.5-23.5T640-480q0-33 23.5-56.5T720-560q33 0 56.5 23.5T800-480q0 33-23.5 56.5T720-400ZM240-640q-33 0-56.5-23.5T160-720q0-33 23.5-56.5T240-800q33 0 56.5 23.5T320-720q0 33-23.5 56.5T240-640Zm240 0q-33 0-56.5-23.5T400-720q0-33 23.5-56.5T480-800q33 0 56.5 23.5T560-720q0 33-23.5 56.5T480-640Zm240 0q-33 0-56.5-23.5T640-720q0-33 23.5-56.5T720-800q33 0 56.5 23.5T800-720q0 33-23.5 56.5T720-640Z"/></symbol>
+<symbol id="i-daha" viewBox="0 -960 960 960"><path d="M240-400q-33 0-56.5-23.5T160-480q0-33 23.5-56.5T240-560q33 0 56.5 23.5T320-480q0 33-23.5 56.5T240-400Zm240 0q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm240 0q-33 0-56.5-23.5T640-480q0-33 23.5-56.5T720-560q33 0 56.5 23.5T800-480q0 33-23.5 56.5T720-400Z"/></symbol>
+<symbol id="i-kapat" viewBox="0 -960 960 960"><path d="M480-424 284-228q-11 11-28 11t-28-11q-11-11-11-28t11-28l196-196-196-196q-11-11-11-28t11-28q11-11 28-11t28 11l196 196 196-196q11-11 28-11t28 11q11 11 11 28t-11 28L536-480l196 196q11 11 11 28t-11 28q-11 11-28 11t-28-11L480-424Z"/></symbol>
+<symbol id="i-sil" viewBox="0 -960 960 960"><path d="M360-200q-20 0-37.5-9T294-234L153-434q-15-21-15-46t15-46l141-200q11-16 28.5-25t37.5-9h400q33 0 56.5 23.5T840-680v400q0 33-23.5 56.5T760-200H360Zm400-80v-400 400Zm-400 0h400v-400H360L218-480l142 200Zm200-144 76 76q11 11 28 11t28-11q11-11 11-28t-11-28l-76-76 76-76q11-11 11-28t-11-28q-11-11-28-11t-28 11l-76 76-76-76q-11-11-28-11t-28 11q-11 11-11 28t11 28l76 76-76 76q-11 11-11 28t11 28q11 11 28 11t28-11l76-76Z"/></symbol>
+<symbol id="i-uydu" viewBox="0 -960 960 960"><path d="M561-32q-17 0-29-11.5T520-72q0-17 11.5-28.5T560-112q117 0 198.5-81.5T840-392q0-17 11.5-28.5T880-432q17 0 28.5 11.5T920-392q0 74-28.5 139.5t-77 114.5q-48.5 49-114 77.5T561-32Zm0-160q-17 0-29-11.5T520-232q0-17 11.5-28.5T560-272q50 0 85-35t35-85q0-17 11.5-28.5T720-432q17 0 28.5 11.5T760-392q-1 83-58.5 141T561-192ZM222-57q-15 0-30-6t-27-17L23-222q-11-12-17-27t-6-30q0-16 6-30.5T23-335l127-127q23-23 57-23.5t57 22.5l50 50 28-28-50-50q-23-23-23-56t23-56l57-57q23-23 56.5-23t56.5 23l50 50 28-28-50-50q-23-23-23-56.5t23-56.5l127-127q12-12 27-18t30-6q15 0 29.5 6t26.5 18l142 142q12 11 17.5 25.5T895-730q0 15-5.5 30T872-673L745-546q-23 23-56.5 23T632-546l-50-50-28 28 50 50q23 23 22.5 56.5T603-405l-56 56q-23 23-56.5 23T434-349l-50-50-28 28 50 50q23 23 22.5 57T405-207L278-80q-11 11-25.5 17T222-57Zm0-79 42-42-142-142-42 42 142 142Zm85-85 42-42-142-142-42 42 142 142Zm184-184 56-56-142-142-56 56 142 142Zm198-198 42-42-142-142-42 42 142 142Zm85-85 42-42-142-142-42 42 142 142ZM448-504Z"/></symbol>
+<symbol id="i-hdmi" viewBox="0 -960 960 960"><path d="M400-80q-33 0-56.5-23.5T320-160v-40L208-423q-5-8-6.5-17.5T200-459v-141q0-22 11-40t29-29v-131q0-33 23.5-56.5T320-880h320q33 0 56.5 23.5T720-800v131q18 11 29 29t11 40v141q0 9-1.5 18.5T752-423L640-200v40q0 33-23.5 56.5T560-80H400Zm-80-600h80v-60q0-8 6-14t14-6q8 0 14 6t6 14v60h80v-60q0-8 6-14t14-6q8 0 14 6t6 14v60h80v-120H320v120Zm80 520h160v-60l120-240v-140H280v140l120 240v60Zm80-300Z"/></symbol>
+<symbol id="i-giris" viewBox="0 -960 960 960"><path d="M160-160q-33 0-56.5-23.5T80-240v-80q0-17 11.5-28.5T120-360q17 0 28.5 11.5T160-320v80h640v-480H160v80q0 17-11.5 28.5T120-600q-17 0-28.5-11.5T80-640v-80q0-33 23.5-56.5T160-800h640q33 0 56.5 23.5T880-720v480q0 33-23.5 56.5T800-160H160Zm327-280H120q-17 0-28.5-11.5T80-480q0-17 11.5-28.5T120-520h367l-55-54q-12-11-11.5-27.5T432-630q12-12 28.5-12.5T489-631l123 123q12 12 12 28t-12 28L489-329q-12 12-28.5 12T432-329q-11-12-11.5-28.5T432-386l55-54Z"/></symbol>
+</defs></svg>
+
+<header>
+  <img src="/logo.png" alt="">
+  <span class="ad">KORKMAZ <span>TV</span><small id="altYazi">Bağlanıyor</small></span>
+  <button class="yuv" id="temaDugme" type="button" aria-label="Temayı değiştir"><svg><use href="#i-ay"/></svg></button>
+  <button class="yuv guc" id="kapatDugme" type="button" aria-label="TV'yi kapat"><svg><use href="#i-guc"/></svg></button>
+</header>
+<div class="uyari" id="uyari" role="status"></div>
+
+<main>
+  <section id="s-kumanda" class="on">
+    <div class="hizli" id="hizli" aria-label="Hızlı aç"></div>
+    <div class="pad" id="pad" role="group" aria-label="Yön tuşları">
+      <svg class="y19"><use href="#i-yukari"/></svg><svg class="y20"><use href="#i-asagi"/></svg><svg class="y21"><use href="#i-yukari"/></svg><svg class="y22"><use href="#i-yukari"/></svg>
+      <span class="ok" id="okDaire">OK</span>
+    </div>
+    <div class="ucl">
+      <button class="btn dik" data-k="4"><svg><use href="#i-geri"/></svg>Geri</button>
+      <button class="btn dik" data-k="3"><svg><use href="#i-ev"/></svg>Ana ekran</button>
+      <button class="btn dik" data-k="82"><svg><use href="#i-menu"/></svg>Menü</button>
+    </div>
+    <div class="ucl kollar">
+      <div class="kol"><button data-k="24" data-tekrar aria-label="Sesi aç"><svg><use href="#i-arti"/></svg></button><b>Ses</b><button data-k="25" data-tekrar aria-label="Sesi kıs"><svg><use href="#i-eksi"/></svg></button></div>
+      <div class="orta">
+        <button class="btn" data-k="164"><svg><use href="#i-sessiz"/></svg>Sessiz</button>
+        <button class="btn" data-ac="p-rakam"><svg><use href="#i-rakam"/></svg>Rakam</button>
+        <button class="btn" data-ac="p-yazi"><svg><use href="#i-klavye"/></svg>Yazı</button>
+      </div>
+      <div class="kol"><button data-k="166" data-tekrar aria-label="Sonraki kanal"><svg><use href="#i-yukari"/></svg></button><b>Kanal</b><button data-k="167" data-tekrar aria-label="Önceki kanal"><svg><use href="#i-asagi"/></svg></button></div>
+    </div>
+  </section>
+
+  <section id="s-ac">
+    <h3 id="kaynakBaslik">Kaynaklar</h3>
+    <div class="ikili" id="kaynakListe"></div>
+    <h3>Uygulamalar</h3>
+    <div class="izgara" id="uygListe"></div>
+  </section>
+
+  <section id="s-daha">
+    <h3>Uyku zamanlayıcı</h3>
+    <p class="ipucu" id="uykuDurum">Seçtiğiniz süre dolunca TV kapanır.</p>
+    <div class="ucl" id="uykuListe"></div>
+    <h3>PIN</h3>
+    <div class="ikili">
+      <button class="btn" data-ac="p-pin">PIN'i değiştir</button>
+      <button class="btn" id="pinSifirla">Başka PIN gir</button>
+    </div>
+    <h3>Kısa yollar</h3>
+    <ul class="ipuclari">
+      <li><b>Yön pedinde parmağınızı kaydırın:</b> listelerde hızlı gezersiniz.</li>
+      <li><b>Yöne basılı tutun:</b> bırakana kadar ilerler. Ses ve kanal tuşları da öyle.</li>
+      <li><b>OK'a basılı tutun:</b> TV'de seçili uygulamanın seçenekleri açılır.</li>
+      <li><b>Bilgisayarda:</b> ok tuşları, Enter ve Esc çalışır.</li>
+      <li><b>Uygulama gibi açın:</b> tarayıcı menüsünden "Ana ekrana ekle"yi seçin.</li>
+    </ul>
+    <p class="ipucu">Kapalı TV telefondan açılamaz.</p>
+  </section>
+</main>
+
+<nav>
+  <button class="on" data-s="kumanda"><svg><use href="#i-telefon"/></svg>Kumanda</button>
+  <button data-s="ac"><svg><use href="#i-uyg"/></svg>TV'de aç</button>
+  <button data-s="daha"><svg><use href="#i-daha"/></svg>Daha fazla</button>
+</nav>
+
+<div class="perde" id="perde"></div>
+<div class="alt" id="p-rakam" role="dialog" aria-label="Rakamlar">
+  <div class="altbas"><b>Kanal numarası</b><button class="yuv" data-kapat aria-label="Kapat"><svg><use href="#i-kapat"/></svg></button></div>
+  <div class="ucl rakamlar" id="rakamlar"></div>
+</div>
+<div class="alt" id="p-yazi" role="dialog" aria-label="Yazı gönder">
+  <div class="altbas"><b>TV'ye yazı gönder</b><button class="yuv" data-kapat aria-label="Kapat"><svg><use href="#i-kapat"/></svg></button></div>
+  <input id="yazi" type="text" autocomplete="off" enterkeyhint="send" placeholder="Önce TV'de arama kutusunu seçin">
+  <div class="ucl">
+    <button class="btn" data-k="67" data-tekrar><svg><use href="#i-sil"/></svg>Sil</button>
+    <button class="btn" data-k="66">TV'de Enter</button>
+    <button class="btn yesil" id="yaziGonder">Gönder</button>
+  </div>
+  <p class="ipucu">Türkçe harfler İngilizce karşılığına çevrilir (ş → s).</p>
+</div>
+<div class="alt" id="p-kapat" role="dialog" aria-label="TV'yi kapat">
+  <div class="altbas"><b>TV kapatılsın mı?</b></div>
+  <p class="ipucu">Yeniden açmak için TV'nin kendi kumandası gerekir.</p>
+  <div class="ikili"><button class="btn" data-kapat>Vazgeç</button><button class="btn kirmizi" id="kapatEvet">TV'yi kapat</button></div>
+</div>
+<div class="alt" id="p-pin" role="dialog" aria-label="PIN değiştir">
+  <div class="altbas"><b>Yeni PIN</b><button class="yuv" data-kapat aria-label="Kapat"><svg><use href="#i-kapat"/></svg></button></div>
+  <input id="yeniPin" class="pin" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Yeni PIN, 4 rakam">
+  <p class="hata" id="yeniPinHata"></p>
+  <button class="btn yesil" id="pinKaydet">Kaydet</button>
+</div>
+
+<div id="pinEkran">
+  <img src="/logo.png" alt="" width="72" height="72">
+  <b>TV'deki PIN'i girin</b>
+  <p class="ipucu">PIN, TV ana ekranında saatin altında yazıyor.</p>
+  <input id="pinGir" class="pin" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="PIN">
+  <button class="btn yesil" id="pinTamam">Bağlan</button>
+  <p class="hata" id="pinHata"></p>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script src="/kumanda.js?v={{SURUM}}"></script>
+</body>
+</html>

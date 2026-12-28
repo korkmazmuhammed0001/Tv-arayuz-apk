@@ -1,0 +1,10 @@
+{
+  "name": "KORKMAZ TV Kumanda",
+  "short_name": "TV Kumanda",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090A0C",
+  "theme_color": "#090A0C",
+  "icons": [{ "src": "/logo.png", "sizes": "192x192", "type": "image/png" }]
+}

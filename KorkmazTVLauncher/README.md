@@ -1,0 +1,34 @@
+# KORKMAZ TV 2.0
+
+## Neler var
+
+- **Yerleşik uygulamaları kaldırma:** Netflix, Prime Video gibi silinmeyen uygulamalar bilgisayarsız kaldırılır, istenirse geri getirilir. (Ayarlar > Yerleşik uygulamalar ya da kartta OK'a basılı tutun.)
+- **Telefon kumandası:** TV'de **Telefon** düğmesine basıp QR kodu okutun. Telefon ve TV aynı Wi-Fi'da olmalı.
+- **Kaynaklar:** Canlı TV, HDMI ve AV girişleri ana ekranda.
+- **Uyku zamanlayıcı, uygulama gizleme ve öne alma, üç tema.**
+- **Hızlandır:** Arka planda bekleyen işlemleri kapatır, gerçekten boşalan RAM'i gösterir.
+- **Kendini güncelleme:** Yeni sürüm çıkınca üst çubukta düğme belirir.
+
+## Bir kez yapılacak ayar
+
+Yerleşik uygulama kaldırma, Hızlandır ve telefondaki yön tuşları TV'nin hata ayıklama iznini kullanır:
+
+1. TV ayarlarında **Hakkında** bölümündeki "Android TV OS derlemesi" (ya da "Yapı") satırına 7 kez basın.
+2. **Geliştirici seçenekleri**'nde "USB hata ayıklama"yı açın.
+3. Çıkan soruda "Her zaman izin ver"i işaretleyip onaylayın.
+
+Yalnızca kablosuz hata ayıklama (eşleştirme kodu) sunan TV'lerde bu yol çalışmaz; `debloat_tv.bat` ile bilgisayardan kaldırılabilir.
+
+## Yerleşik uygulama kaldırınca ne olur
+
+Güncellemeleri ve verisi silinir. Fabrika kopyası TV'nin salt okunur bölümünde kaldığı için o alan boşalmaz. Fabrika ayarlarına dönülürse uygulamalar geri gelir. TV'nin ana ekranı, klavyesi, ayarları ve Play hizmetleri kilitlidir, kaldırılamaz.
+
+## Yayın
+
+`app/build.gradle.kts` içindeki `versionCode` ve `versionName` artırılıp `YENILIKLER.txt` yazılır, `main` dalına gönderilir. GitHub APK'yı imzalayıp yayınlar, TV'ler güncellemeyi kendisi görür.
+
+Bunun için repo ayarlarında (Settings > Secrets and variables > Actions) iki gizli değer gerekir: `KORKMAZ_KEYSTORE_B64` ve `KORKMAZ_KEYSTORE_PASS`. Anahtar repoya konmaz; kaybolursa eski kurulumlar güncellenemez.
+
+## Kullanılan kodlar
+
+Altyapı GeoRehber TV'den uyarlandı. ADB istemcisi: cgutman/AdbLib (BSD-3-Clause, `LICENSE-AdbLib.txt`). QR: Nayuki (MIT). Simgeler: Material Symbols (Apache 2.0). Yazı tipi: Geist (OFL).

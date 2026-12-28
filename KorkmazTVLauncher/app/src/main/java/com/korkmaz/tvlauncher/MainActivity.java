@@ -1,0 +1,923 @@
+package com.korkmaz.tvlauncher;
+
+import android.app.Activity;
+import android.app.ActivityManager;
+import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.StatFs;
+import android.provider.Settings;
+import android.text.InputFilter;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.GridLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * KORKMAZ TV ana ekrani: kaynaklar, uygulamalar ve ayarlar.
+ * Olculer tasarim taslagindaki piksel degerleridir (bkz. Ui.px).
+ */
+public class MainActivity extends Activity {
+    /** Listede gosterilmeyenler: kendimiz ve zaten dugmesi olan ayarlar. */
+    static final Set<String> HARIC = new HashSet<>(Arrays.asList(
+            "com.korkmaz.tvlauncher", Sources.CANLI_TV, "com.android.tv.settings"));
+
+    private static final int SUTUN = 5;
+    /** Telefon temayi degistirince on plandaki ana ekrana haber vermek icin. */
+    private static volatile MainActivity onPlanda;
+    private static final Locale TR = new Locale("tr", "TR");
+
+    private Prefs prefs;
+    private TextView saat, tarih, bilgi, uykuYazi;
+    private LinearLayout eylemler, kaynaklar, saatKutusu;
+    /** Ust cubuktaki dugmelerin son hali; degismediyse yeniden cizilmez. */
+    private String eylemDurumu;
+    /** Baska uygulamaya gidilirken secili olan kart; geri donulunce secim orada kalir. */
+    private Object sonSecim;
+    private GridLayout izgara;
+    private ScrollView kaydir;
+    private boolean listeEski = true, ilkPencere = true;
+
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private final Runnable saatGorevi = new Runnable() {
+        @Override
+        public void run() {
+            // Uyku zamanlayicisi calisirken geri sayim saniye saniye guncellenir.
+            boolean uykuVar = saatiGuncelle();
+            h.postDelayed(this, uykuVar ? 1000 : 15000);
+        }
+    };
+    private final BroadcastReceiver paketAlici = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            listeEski = true;
+            if (hasWindowFocus()) uygulamalariDoldur();
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        prefs = new Prefs(this);
+        Ui.temaYukle(prefs);
+        setContentView(arayuz());
+
+        IntentFilter f = new IntentFilter();
+        f.addAction(Intent.ACTION_PACKAGE_ADDED);
+        f.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        f.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        f.addDataScheme("package");
+        registerReceiver(paketAlici, f);
+
+        RemoteService.baslat(this);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        onPlanda = this;
+        // Tema baska yerden (telefondan) degismis olabilir.
+        if (!Ui.t().ad.equals(prefs.tema())) temaUygula();
+        kaynaklariDoldur();
+        if (listeEski) uygulamalariDoldur();
+        eylemleriDoldur();
+        secimiGeriVer();
+        h.removeCallbacks(saatGorevi);
+        h.post(saatGorevi);
+        Guncelleme.denetle(this, false, b -> eylemleriDoldur());
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean odak) {
+        super.onWindowFocusChanged(odak);
+        // Ilk acilista Android secimi ust cubuga verir; kartlardan baslasin.
+        if (odak && ilkPencere) {
+            ilkPencere = false;
+            ilkKartaOdaklan();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (onPlanda == this) onPlanda = null;
+        View o = getCurrentFocus();
+        if (o != null) sonSecim = o.getTag();
+        h.removeCallbacks(saatGorevi);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        // Ana ekran gorunmezken uygulama afislerini birakiyoruz; RAM baska uygulamalara kalsin.
+        // Geri donuldugunde liste onResume'da hizlica yeniden kurulur.
+        izgara.removeAllViews();
+        listeEski = true;
+    }
+
+    @Override
+    protected void onDestroy() {
+        unregisterReceiver(paketAlici);
+        super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        // Ana ekrandan cikilacak bir yer yok; geri tusu yalnizca basa doner.
+        kaydir.smoothScrollTo(0, 0);
+        ilkKartaOdaklan();
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        kaydir.scrollTo(0, 0);
+        sonSecim = null;
+        ilkKartaOdaklan();
+    }
+
+    // ---- Arayuz ----
+
+    private int px(float taslakPx) {
+        return Ui.px(this, taslakPx);
+    }
+
+    /**
+     * Ustte marka ve eylemler; altinda buyuk canli yayin karti, diger girisler ve saat;
+     * en altta uygulamalar. Zeminde kartal.
+     */
+    private View arayuz() {
+        Ui.Tema t = Ui.t();
+        LinearLayout kok = new LinearLayout(this);
+        kok.setOrientation(LinearLayout.VERTICAL);
+        kok.setPadding(px(48), px(20), px(48), 0);
+        kok.setBackground(new ZeminResmi(this, !t.koyu, t.perde));
+        kok.addView(ustCubuk(t), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(64)));
+
+        // Kaydirma alani kendi sinirinda kesilir; secim halkasi kartin kendi payinda oldugu icin kesilmez.
+        kaydir = new ScrollView(this);
+        kaydir.setFocusable(false);
+        kaydir.setClipToPadding(false);
+        kaydir.setVerticalScrollBarEnabled(false);
+        kaydir.setPadding(0, px(6), 0, px(16));
+
+        LinearLayout icerik = new LinearLayout(this);
+        icerik.setOrientation(LinearLayout.VERTICAL);
+        icerik.setClipChildren(false);
+
+        LinearLayout sahne = new LinearLayout(this);
+        sahne.setClipChildren(false);
+        kaynaklar = new LinearLayout(this);
+        kaynaklar.setClipChildren(false);
+        sahne.addView(kaynaklar);
+        // WRAP_CONTENT sart: giris yoksa satirin yuksekligini yalnizca saat belirler.
+        sahne.setGravity(Gravity.CENTER_VERTICAL);
+        sahne.addView(saatBlogu(t), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        icerik.addView(sahne);
+
+        LinearLayout baslik = new LinearLayout(this);
+        baslik.setGravity(Gravity.BOTTOM);
+        baslik.setPadding(px(8), px(14), px(8), px(4));
+        baslik.addView(Ui.yazi(this, "Uygulamalar", 24, t.vurgu, true),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        baslik.addView(Ui.yazi(this, "Taşımak, gizlemek veya kaldırmak için OK'a basılı tutun", 16, t.soluk, false));
+        icerik.addView(baslik);
+
+        izgara = new GridLayout(this);
+        izgara.setColumnCount(SUTUN);
+        izgara.setClipChildren(false);
+        icerik.addView(izgara);
+
+        kaydir.addView(icerik);
+        kok.addView(kaydir, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        return kok;
+    }
+
+    private View ustCubuk(Ui.Tema t) {
+        LinearLayout ust = new LinearLayout(this);
+        ust.setGravity(Gravity.CENTER_VERTICAL);
+        ust.setClipChildren(false);
+        ust.setPadding(px(8), 0, 0, 0);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ikon);
+        ust.addView(logo, new LinearLayout.LayoutParams(px(46), px(46)));
+        TextView ad = Ui.yazi(this, "KORKMAZ", 25, t.koyu ? t.metin : t.vurgu, true);
+        ad.setPadding(px(10), 0, 0, 0);
+        ust.addView(ad);
+        TextView tv = Ui.yazi(this, "TV", 25, Ui.ONAY, true);
+        tv.setPadding(px(8), 0, 0, 0);
+        ust.addView(tv);
+        ust.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        eylemler = new LinearLayout(this);
+        eylemler.setClipChildren(false);
+        ust.addView(eylemler);
+        eylemDurumu = null;
+        return ust;
+    }
+
+    /** Buyuk saat, tarih ve telefon kumandasinin adresi. */
+    private View saatBlogu(Ui.Tema t) {
+        saatKutusu = new LinearLayout(this);
+        saatKutusu.setOrientation(LinearLayout.VERTICAL);
+        saatKutusu.setPadding(px(8), 0, px(8), 0);
+        saat = Ui.yazi(this, "", 98, t.koyu ? t.metin : t.vurgu, true);
+        saat.setLetterSpacing(-0.03f);
+        saat.setFontFeatureSettings("tnum");
+        tarih = Ui.yazi(this, "", 22, t.metin, false);
+        tarih.setPadding(0, px(6), 0, 0);
+        bilgi = Ui.yazi(this, "", 16, t.soluk, false);
+        bilgi.setPadding(0, px(12), 0, 0);
+        saatKutusu.addView(saat);
+        saatKutusu.addView(tarih);
+        saatKutusu.addView(bilgi);
+        return saatKutusu;
+    }
+
+    // ---- Ust cubuk eylemleri ----
+
+    /** Guncelleme ve kurulum dugmeleri yalnizca gerektiginde gorunur. */
+    private void eylemleriDoldur() {
+        if (isFinishing()) return;
+        final Guncelleme.Bilgi b = Guncelleme.bekleyen();
+        boolean varsayilan = varsayilanAnaEkran();
+        String durum = (b == null ? "" : b.ad) + "|" + varsayilan + "|" + Ui.t().ad;
+        if (durum.equals(eylemDurumu)) return;
+        eylemDurumu = durum;
+        View odak = eylemler.getFocusedChild();
+        Object secili = odak == null ? null : odak.getTag();
+
+        eylemler.removeAllViews();
+        if (b != null) {
+            eylem("guncelle", R.drawable.s_system_update, "Güncelle: " + b.ad, true, () -> guncellemeSor(b));
+        }
+        if (!varsayilan) {
+            eylem("anaekran", R.drawable.s_home, "Ana ekran yap", false, this::anaEkranYap);
+        }
+        eylem("telefon", R.drawable.s_smartphone, "Telefon", false, this::kumandaBilgisi);
+        uykuYazi = eylem("uyku", R.drawable.s_bedtime, "Uyku", false, this::uykuSec);
+        eylem("hiz", R.drawable.s_hiz, "Hızlandır", false, this::hizlandir);
+        eylem("tema", R.drawable.s_dark_mode, "Tema", false, this::temaSec);
+        eylem("ayarlar", R.drawable.s_settings, "Ayarlar", false, this::ayarlarPaneli);
+        saatiGuncelle();
+        if (secili != null) {
+            View v = eylemler.findViewWithTag(secili);
+            (v == null ? eylemler.getChildAt(0) : v).requestFocus();
+        }
+    }
+
+    private TextView eylem(String kimlik, int simge, String ad, boolean yesil, Runnable tik) {
+        Ui.Tema t = Ui.t();
+        FrameLayout k = Ui.kart(this, yesil, 22);
+        k.setTag(kimlik);
+        LinearLayout l = new LinearLayout(this);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setPadding(px(14), 0, px(17), 0);
+        l.addView(Ui.simge(this, simge, yesil ? Color.WHITE : t.vurgu), new LinearLayout.LayoutParams(px(22), px(22)));
+        TextView y = Ui.yazi(this, ad, 17, yesil ? Color.WHITE : t.metin, true);
+        y.setPadding(px(9), 0, 0, 0);
+        l.addView(y);
+        Ui.ic(k).addView(l, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        k.setContentDescription(ad);
+        k.setOnClickListener(v -> tik.run());
+        eylemler.addView(k, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.disOlcu(this, 44)));
+        return y;
+    }
+
+    /** Seyrek kullanilan ayarlar: sagdan acilan panel. */
+    private void ayarlarPaneli() {
+        int gizli = prefs.gizliler().size(), silinen = prefs.kaldirilanlar().size();
+        new Pencere(this, R.drawable.s_settings, "Ayarlar").yanda()
+                .satir(R.drawable.s_delete, "Yerleşik uygulamalar", "Netflix, Prime Video gibi silinmeyenleri kaldır",
+                        this::yerlesikler)
+                .satir(R.drawable.s_home, "Kaldırılanları geri getir",
+                        silinen == 0 ? "Kaldırılan yok" : silinen + " uygulama", this::kaldirilanlar)
+                .satir(R.drawable.s_visibility_off, "Gizlenen uygulamalar",
+                        gizli == 0 ? "Gizlenen yok" : gizli + " uygulama, geri getirmek için seçin", this::gizlenenler)
+                .satir(R.drawable.s_tv, "TV ayarları", "Görüntü, ses, kanallar",
+                        () -> ac(new Intent(Settings.ACTION_SETTINGS)))
+                .satir(R.drawable.s_wifi, "Wi-Fi", "Ağ seç veya değiştir",
+                        () -> ac(new Intent(Settings.ACTION_WIFI_SETTINGS)))
+                .altNot("Sürüm " + surumAdi() + "\nKORKMAZ TV'yi kaldırmak için TV ayarları, Uygulamalar.")
+                .goster();
+    }
+
+    // ---- Kaynaklar ----
+
+    private void kaynaklariDoldur() {
+        View odak = getCurrentFocus();
+        if (odak != null && String.valueOf(odak.getTag()).startsWith("k:")) sonSecim = odak.getTag();
+        kaynaklar.removeAllViews();
+        List<Sources.Kaynak> hepsi = Sources.liste(this);
+        List<Sources.Kaynak> kalan = new ArrayList<>(hepsi);
+        if (!hepsi.isEmpty() && hepsi.get(0).yayin) {
+            kaynaklar.addView(yayinKarti(kalan.remove(0)),
+                    new LinearLayout.LayoutParams(Ui.disOlcu(this, 420), Ui.disOlcu(this, 196)));
+        }
+        if (!kalan.isEmpty()) {
+            GridLayout g = new GridLayout(this);
+            g.setClipChildren(false);
+            g.setColumnCount((kalan.size() + 1) / 2);
+            for (Sources.Kaynak k : kalan) {
+                GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
+                lp.width = Ui.disOlcu(this, 176);
+                lp.height = Ui.disOlcu(this, 90);
+                g.addView(girisKarti(k), lp);
+            }
+            kaynaklar.addView(g);
+        }
+        // TV girisi olmayan cihazda (orn. TV kutusu) saat sola gecer, bosluk kalmaz.
+        saatKutusu.setGravity(Gravity.CENTER_VERTICAL);
+        for (TextView y : new TextView[]{saat, tarih, bilgi}) y.setGravity(hepsi.isEmpty() ? Gravity.START : Gravity.END);
+    }
+
+    /** Ekranin ana eylemi: canli yayina don. */
+    private FrameLayout yayinKarti(final Sources.Kaynak k) {
+        Ui.Tema t = Ui.t();
+        FrameLayout kart = Ui.kart(this, 0xFF090A0C, t.koyu ? t.kenar : 0xFF090A0C, 18);
+        FrameLayout ic = Ui.ic(kart);
+        View resim = new View(this);
+        resim.setBackground(new ZeminResmi(this, false, t.sahne));
+        ic.addView(resim);
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(px(26), px(24), px(24), px(22));
+        l.addView(Ui.simge(this, R.drawable.s_satellite_alt, Color.WHITE), new LinearLayout.LayoutParams(px(44), px(44)));
+        l.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+        TextView ad = Ui.yazi(this, k.ad, 42, Color.WHITE, true);
+        ad.setSingleLine(true);
+        ad.setEllipsize(TextUtils.TruncateAt.END);
+        l.addView(ad);
+        TextView alt = Ui.yazi(this, "Canlı yayına geç", 19, 0xE6FFFFFF, false);
+        alt.setPadding(0, px(6), 0, 0);
+        l.addView(alt);
+        ic.addView(l);
+        kaynakBagla(kart, k);
+        return kart;
+    }
+
+    private FrameLayout girisKarti(final Sources.Kaynak k) {
+        Ui.Tema t = Ui.t();
+        FrameLayout kart = Ui.kart(this, false, 16);
+        LinearLayout l = new LinearLayout(this);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setPadding(px(16), 0, px(12), 0);
+        l.addView(Ui.simge(this, k.ad.startsWith("HDMI") ? R.drawable.s_settings_input_hdmi
+                : k.yayin ? R.drawable.s_satellite_alt : R.drawable.s_input, t.vurgu),
+                new LinearLayout.LayoutParams(px(34), px(34)));
+        TextView ad = Ui.yazi(this, k.ad, 22, t.metin, true);
+        ad.setSingleLine(true);
+        ad.setEllipsize(TextUtils.TruncateAt.END);
+        ad.setPadding(px(13), 0, 0, 0);
+        l.addView(ad);
+        Ui.ic(kart).addView(l, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        kaynakBagla(kart, k);
+        return kart;
+    }
+
+    private void kaynakBagla(FrameLayout kart, final Sources.Kaynak k) {
+        kart.setTag("k:" + k.id);
+        kart.setContentDescription(k.ad);
+        kart.setOnClickListener(v -> {
+            if (!Sources.ac(this, k)) Toast.makeText(this, "Kaynak açılamadı", Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    // ---- Secim ----
+
+    /** Ilk kaynak; kaynak yoksa ilk uygulama. */
+    private void ilkKartaOdaklan() {
+        View ilk = kaynaklar.getChildAt(0);
+        if (ilk instanceof GridLayout) ilk = ((GridLayout) ilk).getChildAt(0);
+        if (ilk == null && izgara.getChildCount() > 0) ilk = ((ViewGroup) izgara.getChildAt(0)).getChildAt(0);
+        if (ilk != null) ilk.requestFocus();
+    }
+
+    private void secimiGeriVer() {
+        View v = sonSecim == null ? null : getWindow().getDecorView().findViewWithTag(sonSecim);
+        if (v != null) v.requestFocus();
+        else if (getCurrentFocus() == null) ilkKartaOdaklan();
+    }
+
+    // ---- Uygulamalar ----
+
+    private void uygulamalariDoldur() {
+        listeEski = false;
+        izgara.removeAllViews();
+        for (final Apps.Uygulama u : Apps.yukle(this, prefs, HARIC, true)) {
+            GridLayout.LayoutParams glp = new GridLayout.LayoutParams();
+            glp.width = Ui.disOlcu(this, 220);
+            glp.bottomMargin = px(6);
+            izgara.addView(uygulamaOgesi(u), glp);
+        }
+    }
+
+    /** Afisli kart ve altinda uygulamanin adi. Afis yoksa simge ortada durur. */
+    private View uygulamaOgesi(final Apps.Uygulama u) {
+        Ui.Tema t = Ui.t();
+        LinearLayout oge = new LinearLayout(this);
+        oge.setOrientation(LinearLayout.VERTICAL);
+        oge.setClipChildren(false);
+        oge.setClipToPadding(false);
+
+        FrameLayout k = Ui.kart(this, false);
+        FrameLayout ic = Ui.ic(k);
+        if (u.banner != null) {
+            ImageView iv = new ImageView(this);
+            iv.setImageDrawable(u.banner);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            ic.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+        } else {
+            ic.setBackground(Ui.yuvarlak(t.yuzey2, px(14), 0, 0));
+            ImageView iv = new ImageView(this);
+            iv.setImageDrawable(u.ikon);
+            ic.addView(iv, new FrameLayout.LayoutParams(px(64), px(64), Gravity.CENTER));
+        }
+        k.setTag("u:" + u.paket);
+        k.setContentDescription(u.ad);
+        k.setOnClickListener(v -> {
+            if (!Apps.ac(this, u.paket)) Toast.makeText(this, u.ad + " açılamadı", Toast.LENGTH_SHORT).show();
+        });
+        k.setOnLongClickListener(v -> {
+            secenekler(u);
+            return true;
+        });
+        k.setOnKeyListener((v, kod, e) -> {
+            if (kod == KeyEvent.KEYCODE_MENU && e.getAction() == KeyEvent.ACTION_UP) {
+                secenekler(u);
+                return true;
+            }
+            return false;
+        });
+        oge.addView(k, new LinearLayout.LayoutParams(Ui.disOlcu(this, 220), Ui.disOlcu(this, 124)));
+
+        final TextView ad = Ui.yazi(this, u.ad, 17, t.soluk, false);
+        ad.setSingleLine(true);
+        ad.setEllipsize(TextUtils.TruncateAt.END);
+        ad.setPadding(px(10), 0, px(10), 0);
+        Ui.odakta(k, secili -> {
+            ad.setTextColor(secili ? t.metin : t.soluk);
+            // Ilk siraya donunce saat ve adres de gorunsun.
+            int sira = izgara.indexOfChild((View) k.getParent());
+            if (secili && sira >= 0 && sira < SUTUN) kaydir.post(() -> kaydir.smoothScrollTo(0, 0));
+        });
+        oge.addView(ad);
+        return oge;
+    }
+
+    // ---- Tema ----
+
+    /** Temayi yeniden okuyup ekrani bastan kurar; secim oldugu yerde kalir. */
+    private void temaUygula() {
+        View o = getCurrentFocus();
+        if (o != null) sonSecim = o.getTag();
+        Ui.temaYukle(prefs);
+        setContentView(arayuz());
+        kaynaklariDoldur();
+        uygulamalariDoldur();
+        eylemleriDoldur();
+        secimiGeriVer();
+    }
+
+    /** Telefon temayi degistirince HttpServer cagirir; herhangi bir is parcacigindan cagrilabilir. */
+    static void temaDegisti() {
+        final MainActivity a = onPlanda;
+        if (a == null) return;
+        a.runOnUiThread(() -> {
+            if (!a.isFinishing() && !Ui.t().ad.equals(a.prefs.tema())) a.temaUygula();
+        });
+    }
+
+    // ---- Guncelleme ----
+
+    private void guncellemeSor(final Guncelleme.Bilgi b) {
+        Ui.Tema t = Ui.t();
+        LinearLayout surumler = new LinearLayout(this);
+        surumler.addView(hap("Yüklü: " + surumAdi(), t.metin));
+        View bosluk = new View(this);
+        surumler.addView(bosluk, new LinearLayout.LayoutParams(px(10), 1));
+        surumler.addView(hap("Yeni: " + b.ad, Ui.ONAY));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = px(12);
+        Pencere p = new Pencere(this, R.drawable.s_system_update, "Güncelleme hazır")
+                .mesaj(b.notlar.isEmpty() ? "Yeni sürüm kurulmaya hazır." : b.notlar);
+        p.icerik(surumler);
+        surumler.setLayoutParams(slp);
+        p.mesaj("Birkaç saniye sürer, ana ekran yeniden açılır.")
+                .dugme("Sonra", false, null)
+                .dugme("Güncelle", true, () -> Guncelleme.kur(this, b,
+                        m -> Toast.makeText(this, m, Toast.LENGTH_LONG).show()))
+                .goster();
+    }
+
+    private TextView hap(String metin, int renk) {
+        Ui.Tema t = Ui.t();
+        TextView h = Ui.yazi(this, metin, 18, renk, false);
+        h.setPadding(px(15), px(7), px(15), px(7));
+        h.setBackground(Ui.yuvarlak(Color.TRANSPARENT, px(18), Math.max(2, px(2)), t.kenar));
+        return h;
+    }
+
+    // ---- Varsayilan ana ekran, hizlandirma ve yerlesik uygulamalar ----
+
+    private boolean varsayilanAnaEkran() {
+        ResolveInfo r = getPackageManager().resolveActivity(
+                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
+        return r != null && r.activityInfo != null && getPackageName().equals(r.activityInfo.packageName);
+    }
+
+    private void anaEkranYap() {
+        adbCalistir("cmd package set-home-activity " + getPackageName() + "/.MainActivity", cikti -> {
+            eylemleriDoldur();
+            // Bazi Google TV'ler secimi geri aliyor; komuta degil sonuca bakiyoruz.
+            Toast.makeText(this, varsayilanAnaEkran() ? "KORKMAZ TV artık ana ekran"
+                    : "TV bu değişikliği kabul etmedi", Toast.LENGTH_LONG).show();
+        });
+    }
+
+    private void temaSec() {
+        String[] adlar = new String[Ui.TEMALAR.length];
+        for (int i = 0; i < adlar.length; i++) adlar[i] = Ui.TEMALAR[i].baslik;
+        new Pencere(this, R.drawable.s_dark_mode, "Tema").liste(adlar, w -> {
+            prefs.temaAyarla(Ui.TEMALAR[w].ad);
+            temaUygula();
+        }).goster();
+    }
+
+    /** Arka planda bekleyen islemleri kapatir ve gercekten bosalan RAM'i yazar. */
+    private void hizlandir() {
+        final long once = bosRam();
+        adbCalistir("am kill-all", cikti -> h.postDelayed(() -> {
+            if (isFinishing()) return;
+            long acilan = bosRam() - once;
+            saatiGuncelle();
+            Toast.makeText(this, acilan >= 5L << 20 ? boyut(acilan) + " RAM boşaldı"
+                    : "Kapatılacak bir şey yok, TV zaten rahat", Toast.LENGTH_LONG).show();
+        }, 1500));
+    }
+
+    /** Silinmeyen (sistem) uygulamalarin listesi; gizlenenler de gorunur. */
+    private void yerlesikler() {
+        Pencere p = new Pencere(this, R.drawable.s_delete, "Yerleşik uygulamalar").yanda()
+                .mesaj("Kaldırmak istediğinizi seçin. Sonradan geri getirebilirsiniz.");
+        int n = 0;
+        for (final Apps.Uygulama u : Apps.yukle(this, prefs, HARIC, true, true)) {
+            if (!Kaldirma.sistemMi(this, u.paket) || Kaldirma.korunuyor(this, u.paket)) continue;
+            long g = Kaldirma.guncellemeBoyutu(this, u.paket);
+            p.satir(u.ikon != null ? u.ikon : u.banner, u.ad,
+                    g > 0 ? boyut(g) + " güncelleme silinir" : "Ana ekrandan kalkar, verisi silinir",
+                    () -> kaldirSor(u.paket, u.ad));
+            n++;
+        }
+        if (n == 0) p.mesaj("Kaldırılabilecek yerleşik uygulama yok.");
+        p.goster();
+    }
+
+    private void kaldirSor(final String paket, final String ad) {
+        if (!Kaldirma.sistemMi(this, paket)) {
+            // Kullanicinin kurdugu uygulama: Android'in kendi kaldirma onayi yeterli.
+            ac(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + paket)));
+            return;
+        }
+        if (Kaldirma.korunuyor(this, paket)) {
+            new Pencere(this, R.drawable.s_delete, ad + " kaldırılamaz")
+                    .mesaj("TV'nin çalışması için gerekli. İsterseniz ana ekrandan gizleyebilirsiniz.")
+                    .dugme("Tamam", true, null).goster();
+            return;
+        }
+        new Pencere(this, R.drawable.s_delete, ad + " kaldırılsın mı?")
+                .mesaj("Uygulama, güncellemeleri ve içindeki oturum silinir.\n\n"
+                        + "Fabrika kopyası TV'nin sistem bölümünde kalır, o alan boşalmaz. "
+                        + "Ayarlar'dan geri getirebilirsiniz.")
+                .dugme("Vazgeç", true, null)
+                .dugme("Kaldır", false, () -> kaldir(paket, ad))
+                .goster();
+    }
+
+    private void kaldir(final String paket, final String ad) {
+        final RemoteService s = hazirServis();
+        if (s == null) return;
+        Toast.makeText(this, ad + " kaldırılıyor…", Toast.LENGTH_SHORT).show();
+        final long once = bosAlan();
+        new Thread(() -> {
+            final int sonuc = Kaldirma.kaldir(this, s.adb, paket);
+            // Pencere kapanmis olsa da kayit tutulmali, yoksa uygulama geri getirilemez.
+            if (sonuc == Kaldirma.KALDIRILDI || sonuc == Kaldirma.KAPATILDI) prefs.kaldirildi(paket, ad);
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                if (sonuc == Kaldirma.IZIN_YOK) {
+                    adbYardim(s, paket);
+                } else if (sonuc == Kaldirma.OLMADI) {
+                    new Pencere(this, R.drawable.s_delete, ad + " kaldırılamadı")
+                            .mesaj("TV buna izin vermedi. Uygulama bilgisi ekranından \"Devre dışı bırak\"ı "
+                                    + "deneyin ya da ana ekrandan gizleyin.")
+                            .dugme("Kapat", false, null)
+                            .dugme("Uygulama bilgisi", true, () -> uygulamaBilgisi(paket)).goster();
+                } else {
+                    uygulamalariDoldur();
+                    if (getCurrentFocus() == null) ilkKartaOdaklan();
+                    long acilan = bosAlan() - once;
+                    Toast.makeText(this, ad + (sonuc == Kaldirma.KALDIRILDI ? " kaldırıldı" : " kapatıldı")
+                            + (acilan >= 1L << 20 ? ", " + boyut(acilan) + " boşaldı" : ""), Toast.LENGTH_LONG).show();
+                }
+            });
+        }, "kaldir").start();
+    }
+
+    private void kaldirilanlar() {
+        final List<String> l = new ArrayList<>(prefs.kaldirilanlar());
+        if (l.isEmpty()) {
+            Toast.makeText(this, "Kaldırılan uygulama yok", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] adlar = new String[l.size()];
+        for (int i = 0; i < adlar.length; i++) adlar[i] = l.get(i).substring(l.get(i).indexOf('|') + 1);
+        new Pencere(this, R.drawable.s_home, "Geri getirmek için seçin").liste(adlar, w -> {
+            final RemoteService s = hazirServis();
+            if (s == null) return;
+            final String paket = l.get(w).substring(0, l.get(w).indexOf('|'));
+            new Thread(() -> {
+                final int sonuc = Kaldirma.geriGetir(this, s.adb, paket);
+                if (sonuc == Kaldirma.KALDIRILDI) prefs.geriGeldi(paket);
+                runOnUiThread(() -> {
+                    if (isFinishing()) return;
+                    if (sonuc == Kaldirma.IZIN_YOK) {
+                        adbYardim(s, null);
+                        return;
+                    }
+                    uygulamalariDoldur();
+                    if (getCurrentFocus() == null) ilkKartaOdaklan();
+                    Toast.makeText(this, adlar[w] + (sonuc == Kaldirma.KALDIRILDI ? " geri geldi"
+                            : " geri getirilemedi, Play Store'dan kurun"), Toast.LENGTH_LONG).show();
+                });
+            }, "geri-getir").start();
+        }).goster();
+    }
+
+    private void uygulamaBilgisi(String paket) {
+        ac(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + paket)));
+    }
+
+    /** Servis calisiyorsa dondurur; TV izin soracaksa kullaniciyi uyarir. */
+    private RemoteService hazirServis() {
+        RemoteService s = RemoteService.ornek();
+        if (s == null) {
+            Toast.makeText(this, "Servis henüz başlamadı, biraz sonra deneyin", Toast.LENGTH_SHORT).show();
+        } else if (!Adb.HAZIR.equals(s.adb.durum) && !Adb.ADB_YOK.equals(s.adb.durum)) {
+            Toast.makeText(this, "Ekranda izin sorusu çıkarsa \"Her zaman izin ver\"i işaretleyip onaylayın",
+                    Toast.LENGTH_LONG).show();
+        }
+        return s;
+    }
+
+    /**
+     * Normal uygulamanin yapamadigi islemleri TV'nin kendi ADB'si ile yapar.
+     * Ilk seferde TV ekraninda izin sorusu cikar; bilgisayar gerekmez.
+     */
+    private void adbCalistir(final String komut, final java.util.function.Consumer<String> bitince) {
+        final RemoteService s = hazirServis();
+        if (s == null) return;
+        new Thread(() -> {
+            final String cikti = s.adb.calistirBekle(komut, 20000);
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                if (cikti == null) adbYardim(s, null);
+                else bitince.accept(cikti);
+            });
+        }, "adb-islem").start();
+    }
+
+    /** paket verilirse, izin acilamayan TV'ler icin elle devre disi birakma yolu da sunulur. */
+    private void adbYardim(RemoteService s, final String paket) {
+        Pencere p = new Pencere(this, R.drawable.s_settings, "Bir kez izin gerekiyor")
+                .genislik(820)
+                .mesaj("TV'nin hata ayıklama izni açılmalı (" + s.adb.durumMetni() + ").\n\n"
+                        + "1. TV ayarlarında Hakkında bölümündeki \"Android TV OS derlemesi\" (ya da \"Yapı\") satırına 7 kez basın.\n"
+                        + "2. Geliştirici seçenekleri'nde \"USB hata ayıklama\"yı açın. \"Ağ üzerinden\" seçeneği varsa onu da açın.\n"
+                        + "3. Buraya dönüp yeniden deneyin. Çıkan soruda \"Her zaman izin ver\"i işaretleyip onaylayın.")
+                .dugme("Kapat", false, null);
+        if (paket != null) p.dugme("Uygulama bilgisi", false, () -> uygulamaBilgisi(paket));
+        p.dugme("Geliştirici seçenekleri", true,
+                () -> ac(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))).goster();
+    }
+
+    // ---- Diger pencereler ----
+
+    private void secenekler(final Apps.Uygulama u) {
+        new Pencere(this, R.drawable.s_tv, u.ad)
+                .liste(new String[]{"Başa taşı", "Gizle", "Kaldır", "Uygulama bilgisi"}, w -> {
+                    if (w == 0) {
+                        prefs.basaTasi(u.paket);
+                        uygulamalariDoldur();
+                        View ilk = izgara.getChildAt(0);
+                        if (ilk != null) ((ViewGroup) ilk).getChildAt(0).requestFocus();
+                    } else if (w == 1) {
+                        prefs.gizle(u.paket, true);
+                        uygulamalariDoldur();
+                        ilkKartaOdaklan();
+                        Toast.makeText(this, u.ad + " gizlendi. Ayarlar'dan geri getirebilirsiniz.",
+                                Toast.LENGTH_LONG).show();
+                    } else if (w == 2) {
+                        kaldirSor(u.paket, u.ad);
+                    } else {
+                        uygulamaBilgisi(u.paket);
+                    }
+                })
+                .goster();
+    }
+
+    private void gizlenenler() {
+        final List<String> paketler = new ArrayList<>(prefs.gizliler());
+        if (paketler.isEmpty()) {
+            Toast.makeText(this, "Gizlenen uygulama yok", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        PackageManager pm = getPackageManager();
+        String[] adlar = new String[paketler.size()];
+        for (int i = 0; i < adlar.length; i++) {
+            try {
+                adlar[i] = pm.getApplicationLabel(pm.getApplicationInfo(paketler.get(i), 0)).toString();
+            } catch (PackageManager.NameNotFoundException e) {
+                adlar[i] = paketler.get(i);
+            }
+        }
+        new Pencere(this, R.drawable.s_visibility_off, "Geri getirmek için seçin")
+                .liste(adlar, w -> {
+                    prefs.gizle(paketler.get(w), false);
+                    uygulamalariDoldur();
+                })
+                .goster();
+    }
+
+    private void kumandaBilgisi() {
+        final RemoteService s = RemoteService.ornek();
+        Ui.Tema t = Ui.t();
+        String ip = RemoteService.ip();
+        String adres = ip == null ? "(ağ bağlantısı yok)" : "http://" + ip + ":" + RemoteService.PORT;
+
+        LinearLayout icerik = new LinearLayout(this);
+        icerik.setGravity(Gravity.CENTER_VERTICAL);
+        if (ip != null) {
+            // #'den sonrasi (PIN) ag uzerinden gonderilmez; sayfa okuyup adresten siler.
+            FrameLayout cerceve = new FrameLayout(this);
+            int ic = px(8);
+            cerceve.setPadding(ic, ic, ic, ic);
+            cerceve.setBackground(Ui.yuvarlak(Color.WHITE, px(12), Math.max(2, px(2)), t.kenar));
+            ImageView qr = new ImageView(this);
+            qr.setImageBitmap(Qr.bitmap(adres + "/#p=" + prefs.pin(), px(230)));
+            qr.setContentDescription("Telefon kumandası QR kodu");
+            cerceve.addView(qr, new FrameLayout.LayoutParams(px(230), px(230)));
+            LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            qlp.rightMargin = px(24);
+            icerik.addView(cerceve, qlp);
+        }
+        TextView metin = Ui.yazi(this, "Telefon TV ile aynı Wi-Fi'da olsun. Kamerayla QR kodu okutun, kumanda açılır. "
+                + "Tarayıcı menüsünden \"Ana ekrana ekle\"yi seçerseniz uygulama gibi açılır.\n\n"
+                + "Elle: " + adres + "\nPIN: " + prefs.pin()
+                + "\n\nTuş izni: " + (s == null ? "servis çalışmıyor" : s.adb.durumMetni()), 18, t.soluk, false);
+        metin.setLineSpacing(0, 1.3f);
+        icerik.addView(metin, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        new Pencere(this, R.drawable.s_qr_code_2, "Telefon kumandası")
+                .genislik(860)
+                .icerik(icerik)
+                .dugme("Tuş iznini iste", false, () -> {
+                    if (s != null) s.adb.calistir("true");
+                    Toast.makeText(this, "Ekrandaki soruda \"Her zaman izin ver\"i işaretleyip onaylayın",
+                            Toast.LENGTH_LONG).show();
+                })
+                .dugme("PIN'i değiştir", false, this::pinDegistir)
+                .dugme("Kapat", true, null)
+                .goster();
+    }
+
+    private void pinDegistir() {
+        Ui.Tema t = Ui.t();
+        final EditText giris = new EditText(this);
+        giris.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        giris.setFilters(new InputFilter[]{new InputFilter.LengthFilter(4)});
+        giris.setGravity(Gravity.CENTER);
+        giris.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(30));
+        giris.setTypeface(Ui.baslik(this));
+        giris.setLetterSpacing(0.4f);
+        giris.setTextColor(t.metin);
+        giris.setHintTextColor(t.soluk);
+        giris.setHint("····");
+        giris.setBackground(Ui.yuvarlak(t.yuzey2, px(12), Math.max(2, px(2)), t.kenar));
+        giris.setPadding(0, px(10), 0, px(10));
+
+        new Pencere(this, R.drawable.s_qr_code_2, "Yeni PIN")
+                .mesaj("Telefon kumandasında kullanılacak 4 haneli PIN'i girin.")
+                .icerik(giris)
+                .dugme("Vazgeç", false, null)
+                .dugme("Kaydet", true, () -> {
+                    if (prefs.pinAyarla(giris.getText().toString())) {
+                        saatiGuncelle();
+                        Toast.makeText(this, "PIN değişti. Telefonda yeni PIN'i girin.", Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(this, "PIN 4 rakam olmalı", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .goster();
+        giris.requestFocus();
+    }
+
+    private void uykuSec() {
+        final int[] dakika = {0, 15, 30, 60, 90, 120};
+        final String[] adlar = {"Kapalı", "15 dakika", "30 dakika", "1 saat", "1,5 saat", "2 saat"};
+        new Pencere(this, R.drawable.s_bedtime, "Uyku zamanlayıcı")
+                .liste(adlar, w -> {
+                    RemoteService s = RemoteService.ornek();
+                    if (s == null) return;
+                    s.uyku(dakika[w]);
+                    h.removeCallbacks(saatGorevi);
+                    h.post(saatGorevi);
+                    Toast.makeText(this, w == 0 ? "Uyku zamanlayıcı kapatıldı" : "TV " + adlar[w] + " sonra kapanacak",
+                            Toast.LENGTH_SHORT).show();
+                })
+                .goster();
+    }
+
+    // ---- Yardimcilar ----
+
+    private String surumAdi() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException e) {
+            return "?";
+        }
+    }
+
+    /** Ust cubugu yeniler; uyku zamanlayicisi calisiyorsa true doner. */
+    private boolean saatiGuncelle() {
+        Date simdi = new Date();
+        saat.setText(new SimpleDateFormat("HH:mm", TR).format(simdi));
+        tarih.setText(new SimpleDateFormat("d MMMM EEEE", TR).format(simdi));
+        String ip = RemoteService.ip();
+        StringBuilder sb = new StringBuilder();
+        sb.append(ip == null ? "Ağ bağlantısı yok" : "Telefon  " + ip + ":" + RemoteService.PORT + "  ·  PIN " + prefs.pin());
+        RemoteService s = RemoteService.ornek();
+        long kalan = s == null ? 0 : s.uykuKalanMs();
+        if (uykuYazi != null) uykuYazi.setText(kalan > 0 ? "Uyku " + RemoteService.sureYaz(kalan) : "Uyku");
+        sb.append("\nBoş RAM ").append(boyut(bosRam())).append("  ·  Boş alan ").append(boyut(bosAlan()));
+        bilgi.setText(sb);
+        return kalan > 0;
+    }
+
+    private long bosRam() {
+        ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
+        ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(m);
+        return m.availMem;
+    }
+
+    private static long bosAlan() {
+        return new StatFs(Environment.getDataDirectory().getPath()).getAvailableBytes();
+    }
+
+    private static String boyut(long b) {
+        return b >= 1L << 30 ? String.format(TR, "%.1f GB", b / (double) (1L << 30)) : (b >> 20) + " MB";
+    }
+
+    private void ac(Intent i) {
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(i);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "Bu ekran bu TV'de yok", Toast.LENGTH_SHORT).show();
+        }
+    }
+}

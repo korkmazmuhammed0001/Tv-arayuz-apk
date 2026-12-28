@@ -11,11 +11,12 @@ android {
     buildToolsVersion = "35.0.0"
 
     defaultConfig {
-        applicationId = "com.korkmaz.tvlauncher"
+        // 1.x ile ayni ad degil: eskisi silinmeden yanina kurulabilsin, TV ana ekransiz kalmasin.
+        applicationId = "com.korkmaz.tv"
         minSdk = 26
         targetSdk = 33
-        versionCode = 3
-        versionName = "2.0"
+        versionCode = 4
+        versionName = "2.1"
         buildConfigField("String", "GUNCELLEME_ADRESI", "\"" + (findProperty("guncellemeAdresi")
             ?: "https://github.com/korkmazmuhammed0001/Tv-arayuz-apk/releases/latest/download/surum.json") + "\"")
     }

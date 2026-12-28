@@ -1,4 +1,4 @@
-# KORKMAZ TV 2.0
+# KORKMAZ TV
 
 ## Neler var
 

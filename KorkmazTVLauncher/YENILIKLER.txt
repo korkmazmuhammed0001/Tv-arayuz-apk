@@ -1,1 +1,1 @@
-Yerleşik uygulamaları kaldırma, telefon kumandası, uyku zamanlayıcı, HDMI geçişi ve yeni temalar.
+Eski sürüm silinmeden yanına kurulabilir. Eskisini yeni ana ekrandan, kartında OK'a basılı tutarak kaldırabilirsiniz.

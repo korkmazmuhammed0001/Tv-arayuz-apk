@@ -10,6 +10,7 @@ import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
@@ -22,6 +23,7 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
@@ -55,11 +57,19 @@ public class MainActivity extends Activity {
     private static final int SUTUN = 5;
     /** Telefon temayi degistirince on plandaki ana ekrana haber vermek icin. */
     private static volatile MainActivity onPlanda;
+    /** Mac karti ya da duvar kagidi telefondan degistikce artar; ekran geride kaldiysa yeniden kurulur. */
+    private static volatile int gorunumSurumu;
     private static final Locale TR = new Locale("tr", "TR");
 
     private Prefs prefs;
     private TextView saat, tarih, bilgi, uykuYazi;
-    private LinearLayout eylemler, kaynaklar, saatKutusu;
+    private LinearLayout eylemler, kaynaklar, saatKutusu, macKutusu, favoriKutusu;
+    private View favoriBolumu;
+    private TextView macSayaci;
+    private Slayt slayt;
+    /** Ekran koruyucuyu kapatan tusun birakilmasi da yutulur, yoksa secili karti acardi. */
+    private int yutulanTus = -1;
+    private int gorunum = gorunumSurumu;
     /** Ust cubuktaki dugmelerin son hali; degismediyse yeniden cizilmez. */
     private String eylemDurumu;
     /** Baska uygulamaya gidilirken secili olan kart; geri donulunce secim orada kalir. */
@@ -77,6 +87,7 @@ public class MainActivity extends Activity {
             h.postDelayed(this, uykuVar ? 1000 : 15000);
         }
     };
+    private final Runnable slaytGorevi = this::slaytDene;
     private final BroadcastReceiver paketAlici = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
@@ -107,13 +118,15 @@ public class MainActivity extends Activity {
         super.onResume();
         onPlanda = this;
         // Tema baska yerden (telefondan) degismis olabilir.
-        if (!Ui.t().ad.equals(prefs.tema())) temaUygula();
+        if (!Ui.t().ad.equals(prefs.tema()) || gorunum != gorunumSurumu) temaUygula();
         kaynaklariDoldur();
+        macDoldur();
         if (listeEski) uygulamalariDoldur();
         eylemleriDoldur();
         secimiGeriVer();
         h.removeCallbacks(saatGorevi);
         h.post(saatGorevi);
+        slaytSayaci();
         Guncelleme.denetle(this, false, b -> eylemleriDoldur());
     }
 
@@ -134,6 +147,8 @@ public class MainActivity extends Activity {
         View o = getCurrentFocus();
         if (o != null) sonSecim = o.getTag();
         h.removeCallbacks(saatGorevi);
+        h.removeCallbacks(slaytGorevi);
+        slayt.durdur();
     }
 
     @Override
@@ -142,6 +157,7 @@ public class MainActivity extends Activity {
         // Ana ekran gorunmezken uygulama afislerini birakiyoruz; RAM baska uygulamalara kalsin.
         // Geri donuldugunde liste onResume'da hizlica yeniden kurulur.
         izgara.removeAllViews();
+        favoriKutusu.removeAllViews();
         listeEski = true;
     }
 
@@ -161,9 +177,71 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
+        slayt.durdur();
+        slaytSayaci();
         kaydir.scrollTo(0, 0);
         sonSecim = null;
         ilkKartaOdaklan();
+    }
+
+    // ---- Ekran koruyucu ----
+
+    /** Her tusta sifirlanir; sure dolunca slayt baslar. */
+    private void slaytSayaci() {
+        h.removeCallbacks(slaytGorevi);
+        int dk = prefs.slaytDakika();
+        if (dk > 0) h.postDelayed(slaytGorevi, dk * 60000L);
+    }
+
+    private void slaytDene() {
+        // Acik bir pencere varken baslamaz, sayac yeniden kurulur.
+        if (hasWindowFocus()) slayt.baslat();
+        else slaytSayaci();
+    }
+
+    private void slaytAyari() {
+        final int[] dakika = {-1, 3, 5, 10, 0};
+        String[] adlar = {"Şimdi başlat", "3 dakika sonra", "5 dakika sonra", "10 dakika sonra", "Kapalı"};
+        for (int i = 1; i < adlar.length; i++) if (dakika[i] == prefs.slaytDakika()) adlar[i] += "  (seçili)";
+        new Pencere(this, R.drawable.s_resim, "Ekran koruyucu").liste(adlar, w -> {
+            if (w == 0) {
+                h.removeCallbacks(slaytGorevi);
+                slayt.baslat();
+                return;
+            }
+            prefs.slaytAyarla(dakika[w]);
+            slaytSayaci();
+        }).goster();
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        if (e.getAction() == KeyEvent.ACTION_DOWN) {
+            slaytSayaci();
+            yutulanTus = -1;
+            boolean ses = e.getKeyCode() == KeyEvent.KEYCODE_VOLUME_UP || e.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN
+                    || e.getKeyCode() == KeyEvent.KEYCODE_VOLUME_MUTE;
+            if (slayt.acikMi() && !ses) {
+                slayt.durdur();
+                yutulanTus = e.getKeyCode();
+                return true;
+            }
+        } else if (e.getKeyCode() == yutulanTus) {
+            yutulanTus = -1;
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        slaytSayaci();
+        if (slayt.acikMi()) {
+            // Kapatan dokunus alttaki karta gitmesin: parmak kalkinca kapanir.
+            if (e.getActionMasked() == MotionEvent.ACTION_UP) slayt.durdur();
+            return true;
+        }
+        return super.dispatchTouchEvent(e);
     }
 
     // ---- Arayuz ----
@@ -181,7 +259,7 @@ public class MainActivity extends Activity {
         LinearLayout kok = new LinearLayout(this);
         kok.setOrientation(LinearLayout.VERTICAL);
         kok.setPadding(px(48), px(20), px(48), 0);
-        kok.setBackground(new ZeminResmi(this, !t.koyu, t.perde));
+        kok.setBackground(new ZeminResmi(this, !t.koyu, t.perde, true));
         kok.addView(ustCubuk(t), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(64)));
 
         // Kaydirma alani kendi sinirinda kesilir; secim halkasi kartin kendi payinda oldugu icin kesilmez.
@@ -205,12 +283,18 @@ public class MainActivity extends Activity {
         sahne.addView(saatBlogu(t), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         icerik.addView(sahne);
 
+        macKutusu = new LinearLayout(this);
+        macKutusu.setClipChildren(false);
+        icerik.addView(macKutusu);
+        favoriBolumu = favoriSeridi(t);
+        icerik.addView(favoriBolumu);
+
         LinearLayout baslik = new LinearLayout(this);
         baslik.setGravity(Gravity.BOTTOM);
         baslik.setPadding(px(8), px(14), px(8), px(4));
         baslik.addView(Ui.yazi(this, "Uygulamalar", 24, t.vurgu, true),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        baslik.addView(Ui.yazi(this, "Taşımak, gizlemek veya kaldırmak için OK'a basılı tutun", 16, t.soluk, false));
+        baslik.addView(Ui.yazi(this, "Favori, gizle ve kaldır için OK'a basılı tutun", 16, t.soluk, false));
         icerik.addView(baslik);
 
         izgara = new GridLayout(this);
@@ -220,7 +304,12 @@ public class MainActivity extends Activity {
 
         kaydir.addView(icerik);
         kok.addView(kaydir, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        return kok;
+
+        FrameLayout tum = new FrameLayout(this);
+        tum.addView(kok);
+        slayt = new Slayt(this);
+        tum.addView(slayt);
+        return tum;
     }
 
     private View ustCubuk(Ui.Tema t) {
@@ -280,7 +369,8 @@ public class MainActivity extends Activity {
         if (b != null) {
             eylem("guncelle", R.drawable.s_system_update, "Güncelle: " + b.ad, true, () -> guncellemeSor(b));
         }
-        if (!varsayilan) {
+        // Ikisi birden sigmaz; guncelleme bitince bu dugme geri gelir.
+        if (!varsayilan && b == null) {
             eylem("anaekran", R.drawable.s_home, "Ana ekran yap", false, this::anaEkranYap);
         }
         eylem("telefon", R.drawable.s_smartphone, "Telefon", false, this::kumandaBilgisi);
@@ -316,7 +406,8 @@ public class MainActivity extends Activity {
 
     /** Seyrek kullanilan ayarlar: sagdan acilan panel. */
     private void ayarlarPaneli() {
-        int gizli = prefs.gizliler().size(), silinen = prefs.kaldirilanlar().size();
+        int gizli = prefs.gizliler().size(), silinen = prefs.kaldirilanlar().size(), dk = prefs.slaytDakika();
+        final Mac m = prefs.mac();
         new Pencere(this, R.drawable.s_settings, "Ayarlar").yanda()
                 .satir(R.drawable.s_delete, "Yerleşik uygulamalar", "Netflix, Prime Video gibi silinmeyenleri kaldır",
                         this::yerlesikler)
@@ -324,6 +415,11 @@ public class MainActivity extends Activity {
                         silinen == 0 ? "Kaldırılan yok" : silinen + " uygulama", this::kaldirilanlar)
                 .satir(R.drawable.s_visibility_off, "Gizlenen uygulamalar",
                         gizli == 0 ? "Gizlenen yok" : gizli + " uygulama, geri getirmek için seçin", this::gizlenenler)
+                .satir(R.drawable.s_takvim, "Maç günü kartı", m == null ? "Sıradaki maçı ekle" : m.baslik(), this::macDuzenle)
+                .satir(R.drawable.s_resim, "Ekran koruyucu", dk == 0 ? "Kapalı" : dk + " dakika dokunulmayınca başlar",
+                        this::slaytAyari)
+                .satir(R.drawable.s_resim, "Duvar kağıdı", Duvar.var(this) ? "Telefondan yüklenen resim" : "Kartal",
+                        this::duvarAyari)
                 .satir(R.drawable.s_tv, "TV ayarları", "Görüntü, ses, kanallar",
                         () -> ac(new Intent(Settings.ACTION_SETTINGS)))
                 .satir(R.drawable.s_wifi, "Wi-Fi", "Ağ seç veya değiştir",
@@ -367,7 +463,7 @@ public class MainActivity extends Activity {
         FrameLayout kart = Ui.kart(this, 0xFF090A0C, t.koyu ? t.kenar : 0xFF090A0C, 18);
         FrameLayout ic = Ui.ic(kart);
         View resim = new View(this);
-        resim.setBackground(new ZeminResmi(this, false, t.sahne));
+        resim.setBackground(new ZeminResmi(this, false, t.sahne, false));
         ic.addView(resim);
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
@@ -414,12 +510,211 @@ public class MainActivity extends Activity {
         });
     }
 
+    // ---- Mac gunu karti ----
+
+    /** Mac girilmemisse satir yer kaplamaz. */
+    private void macDoldur() {
+        View odak = macKutusu.getFocusedChild();
+        macKutusu.removeAllViews();
+        macSayaci = null;
+        final Mac m = prefs.mac();
+        if (m == null) return;
+        Ui.Tema t = Ui.t();
+        FrameLayout k = Ui.kart(this, false, 16);
+        LinearLayout l = new LinearLayout(this);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setPadding(px(18), 0, px(20), 0);
+        l.addView(Ui.simge(this, R.drawable.s_takvim, t.vurgu), new LinearLayout.LayoutParams(px(28), px(28)));
+        TextView ad = Ui.yazi(this, m.baslik(), 22, t.metin, true);
+        ad.setSingleLine(true);
+        ad.setEllipsize(TextUtils.TruncateAt.END);
+        ad.setPadding(px(14), 0, px(18), 0);
+        l.addView(ad);
+        l.addView(Ui.yazi(this, m.zaman == 0 ? "Tarih belli değil" : m.yaz("d MMMM EEEE, HH:mm"), 18, t.soluk, false),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        macSayaci = Ui.yazi(this, m.geriSayim(), 22, t.vurgu, true);
+        l.addView(macSayaci);
+        Ui.ic(k).addView(l, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        k.setTag("mac");
+        k.setContentDescription(m.baslik());
+        k.setOnClickListener(v -> macDuzenle());
+        macKutusu.addView(k, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.disOlcu(this, 58)));
+        if (odak != null) k.requestFocus();
+    }
+
+    private void macDuzenle() {
+        Mac m = prefs.mac();
+        macDuzenle(m == null ? "" : m.rakip, m == null ? "" : m.yaz("dd.MM.yyyy"), m == null ? "" : m.yaz("HH:mm"));
+    }
+
+    private void macDuzenle(String rakip, String tarih, String saat) {
+        final EditText r = giris("Rakip (örn. Fenerbahçe)", rakip, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        final EditText g = giris("Tarih: gün.ay.yıl (örn. 04.01.2027)", tarih, InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_DATE);
+        final EditText s = giris("Saat (örn. 20:00)", saat, InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_TIME);
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        for (EditText e : new EditText[]{r, g, s}) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = px(10);
+            l.addView(e, lp);
+        }
+        Pencere p = new Pencere(this, R.drawable.s_takvim, "Maç günü kartı")
+                .mesaj("Telefon kumandasında Daha fazla bölümünden de girebilirsiniz.")
+                .icerik(l)
+                .dugme("Vazgeç", false, null);
+        if (prefs.mac() != null) p.dugme("Kartı kaldır", false, () -> {
+            prefs.macAyarla("", 0);
+            macDoldur();
+            if (getCurrentFocus() == null) ilkKartaOdaklan();
+        });
+        p.dugme("Kaydet", true, () -> {
+            String ad = Mac.temizle(r.getText().toString());
+            long zaman = Mac.coz(g.getText().toString(), s.getText().toString(), "dd.MM.yyyy");
+            if (ad.isEmpty() || zaman < 0) {
+                Toast.makeText(this, ad.isEmpty() ? "Rakibi yazın" : "Tarih ya da saat anlaşılmadı", Toast.LENGTH_LONG).show();
+                macDuzenle(r.getText().toString(), g.getText().toString(), s.getText().toString());
+                return;
+            }
+            prefs.macAyarla(ad, zaman);
+            macDoldur();
+        }).goster();
+        r.requestFocus();
+    }
+
+    private EditText giris(String ipucu, String metin, int tur) {
+        Ui.Tema t = Ui.t();
+        EditText e = new EditText(this);
+        e.setInputType(tur);
+        e.setSingleLine(true);
+        e.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px(21));
+        e.setTextColor(t.metin);
+        e.setHintTextColor(t.soluk);
+        e.setHint(ipucu);
+        e.setText(metin);
+        e.setPadding(px(16), px(11), px(16), px(11));
+        e.setBackground(Ui.yuvarlak(t.yuzey2, px(12), Math.max(2, px(2)), t.kenar));
+        e.setOnFocusChangeListener((v, odak) -> v.setBackground(
+                Ui.yuvarlak(t.yuzey2, px(12), odak ? px(4) : Math.max(2, px(2)), odak ? t.halka : t.kenar)));
+        return e;
+    }
+
+    // ---- Duvar kagidi ----
+
+    private void duvarAyari() {
+        Pencere p = new Pencere(this, R.drawable.s_resim, "Duvar kağıdı")
+                .mesaj("Telefon kumandasını açın, Daha fazla bölümünde \"Fotoğraf seç\"e dokunun. "
+                        + "Seçtiğiniz resim hemen ana ekrana gelir, ekran koruyucuda da döner.")
+                .dugme("Kapat", false, null);
+        if (Duvar.var(this)) p.dugme("Kartala dön", false, () -> {
+            Duvar.sil(this);
+            temaUygula();
+        });
+        p.dugme("Telefonu bağla", true, this::kumandaBilgisi).goster();
+    }
+
+    // ---- Favoriler ----
+
+    private View favoriSeridi(Ui.Tema t) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setClipChildren(false);
+        TextView b = Ui.yazi(this, "Favoriler", 24, t.vurgu, true);
+        b.setPadding(px(8), px(12), px(8), px(2));
+        l.addView(b);
+        HorizontalScrollView s = new HorizontalScrollView(this);
+        s.setFocusable(false);
+        s.setHorizontalScrollBarEnabled(false);
+        favoriKutusu = new LinearLayout(this);
+        s.addView(favoriKutusu);
+        l.addView(s);
+        return l;
+    }
+
+    private void favorileriDoldur(List<Apps.Uygulama> hepsi) {
+        favoriKutusu.removeAllViews();
+        final List<Apps.Uygulama> l = new ArrayList<>();
+        for (String p : prefs.favoriler()) for (Apps.Uygulama u : hepsi) if (u.paket.equals(p)) l.add(u);
+        favoriBolumu.setVisibility(l.isEmpty() ? View.GONE : View.VISIBLE);
+        for (int i = 0; i < l.size(); i++) {
+            final int sira = i;
+            FrameLayout k = favoriKarti(l.get(i));
+            uygulamaBagla(k, "f:", l.get(i), () -> favoriSecenekleri(l, sira));
+            Ui.odakta(k, secili -> {
+                if (secili) kaydir.post(() -> kaydir.smoothScrollTo(0, 0));
+            });
+            favoriKutusu.addView(k, new LinearLayout.LayoutParams(Ui.disOlcu(this, 150), Ui.disOlcu(this, 84)));
+        }
+    }
+
+    /** Afis varsa yalnizca afis; yoksa simge ve ad. */
+    private FrameLayout favoriKarti(Apps.Uygulama u) {
+        Ui.Tema t = Ui.t();
+        FrameLayout k = Ui.kart(this, false);
+        ImageView iv = new ImageView(this);
+        if (u.banner != null) {
+            iv.setImageDrawable(kopya(u.banner));
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            Ui.ic(k).addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+            return k;
+        }
+        iv.setImageDrawable(kopya(u.ikon));
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setGravity(Gravity.CENTER);
+        l.addView(iv, new LinearLayout.LayoutParams(px(38), px(38)));
+        TextView ad = Ui.yazi(this, u.ad, 15, t.metin, false);
+        ad.setSingleLine(true);
+        ad.setEllipsize(TextUtils.TruncateAt.END);
+        ad.setGravity(Gravity.CENTER);
+        ad.setPadding(px(8), px(6), px(8), 0);
+        l.addView(ad);
+        Ui.ic(k).addView(l, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        return k;
+    }
+
+    /** Ayni resim iki kartta farkli boyda cizildigi icin kopyasi alinir. */
+    private Drawable kopya(Drawable d) {
+        return d == null || d.getConstantState() == null ? d : d.getConstantState().newDrawable(getResources());
+    }
+
+    private void favoriSecenekleri(final List<Apps.Uygulama> l, final int sira) {
+        final Apps.Uygulama u = l.get(sira);
+        List<String> adlar = new ArrayList<>();
+        final List<Runnable> isler = new ArrayList<>();
+        if (sira > 0) {
+            adlar.add("Sola taşı");
+            isler.add(() -> prefs.favoriDegistir(u.paket, l.get(sira - 1).paket));
+        }
+        if (sira < l.size() - 1) {
+            adlar.add("Sağa taşı");
+            isler.add(() -> prefs.favoriDegistir(u.paket, l.get(sira + 1).paket));
+        }
+        adlar.add("Favorilerden çıkar");
+        isler.add(() -> prefs.favori(u.paket, false));
+        new Pencere(this, R.drawable.s_yildiz, u.ad).liste(adlar.toArray(new String[0]), w -> {
+            isler.get(w).run();
+            uygulamalariDoldur();
+            odaklan("f:" + u.paket);
+        }).goster();
+    }
+
     // ---- Secim ----
 
-    /** Ilk kaynak; kaynak yoksa ilk uygulama. */
+    private void odaklan(String etiket) {
+        View v = getWindow().getDecorView().findViewWithTag(etiket);
+        if (v != null) v.requestFocus();
+        else ilkKartaOdaklan();
+    }
+
+    /** Ilk kaynak; kaynak yoksa ilk favori, o da yoksa ilk uygulama. */
     private void ilkKartaOdaklan() {
         View ilk = kaynaklar.getChildAt(0);
         if (ilk instanceof GridLayout) ilk = ((GridLayout) ilk).getChildAt(0);
+        if (ilk == null) ilk = favoriKutusu.getChildAt(0);
         if (ilk == null && izgara.getChildCount() > 0) ilk = ((ViewGroup) izgara.getChildAt(0)).getChildAt(0);
         if (ilk != null) ilk.requestFocus();
     }
@@ -435,7 +730,9 @@ public class MainActivity extends Activity {
     private void uygulamalariDoldur() {
         listeEski = false;
         izgara.removeAllViews();
-        for (final Apps.Uygulama u : Apps.yukle(this, prefs, HARIC, true)) {
+        List<Apps.Uygulama> hepsi = Apps.yukle(this, prefs, HARIC, true);
+        favorileriDoldur(hepsi);
+        for (final Apps.Uygulama u : hepsi) {
             GridLayout.LayoutParams glp = new GridLayout.LayoutParams();
             glp.width = Ui.disOlcu(this, 220);
             glp.bottomMargin = px(6);
@@ -465,22 +762,7 @@ public class MainActivity extends Activity {
             iv.setImageDrawable(u.ikon);
             ic.addView(iv, new FrameLayout.LayoutParams(px(64), px(64), Gravity.CENTER));
         }
-        k.setTag("u:" + u.paket);
-        k.setContentDescription(u.ad);
-        k.setOnClickListener(v -> {
-            if (!Apps.ac(this, u.paket)) Toast.makeText(this, u.ad + " açılamadı", Toast.LENGTH_SHORT).show();
-        });
-        k.setOnLongClickListener(v -> {
-            secenekler(u);
-            return true;
-        });
-        k.setOnKeyListener((v, kod, e) -> {
-            if (kod == KeyEvent.KEYCODE_MENU && e.getAction() == KeyEvent.ACTION_UP) {
-                secenekler(u);
-                return true;
-            }
-            return false;
-        });
+        uygulamaBagla(k, "u:", u, () -> secenekler(u));
         oge.addView(k, new LinearLayout.LayoutParams(Ui.disOlcu(this, 220), Ui.disOlcu(this, 124)));
 
         final TextView ad = Ui.yazi(this, u.ad, 17, t.soluk, false);
@@ -489,12 +771,34 @@ public class MainActivity extends Activity {
         ad.setPadding(px(10), 0, px(10), 0);
         Ui.odakta(k, secili -> {
             ad.setTextColor(secili ? t.metin : t.soluk);
-            // Ilk siraya donunce saat ve adres de gorunsun.
-            int sira = izgara.indexOfChild((View) k.getParent());
-            if (secili && sira >= 0 && sira < SUTUN) kaydir.post(() -> kaydir.smoothScrollTo(0, 0));
+            // Ilk siraya donunce, kart ekrana sigiyorsa saat ve adres de gorunsun.
+            int sira = izgara.indexOfChild(oge);
+            if (secili && sira >= 0 && sira < SUTUN && izgara.getTop() + oge.getBottom() <= kaydir.getHeight()) {
+                kaydir.post(() -> kaydir.smoothScrollTo(0, 0));
+            }
         });
         oge.addView(ad);
         return oge;
+    }
+
+    /** OK acar; OK'a basili tutmak ya da menu tusu secenekleri gosterir. */
+    private void uygulamaBagla(View k, String onek, final Apps.Uygulama u, final Runnable menu) {
+        k.setTag(onek + u.paket);
+        k.setContentDescription(u.ad);
+        k.setOnClickListener(v -> {
+            if (!Apps.ac(this, u.paket)) Toast.makeText(this, u.ad + " açılamadı", Toast.LENGTH_SHORT).show();
+        });
+        k.setOnLongClickListener(v -> {
+            menu.run();
+            return true;
+        });
+        k.setOnKeyListener((v, kod, e) -> {
+            if (kod == KeyEvent.KEYCODE_MENU && e.getAction() == KeyEvent.ACTION_UP) {
+                menu.run();
+                return true;
+            }
+            return false;
+        });
     }
 
     // ---- Tema ----
@@ -503,9 +807,12 @@ public class MainActivity extends Activity {
     private void temaUygula() {
         View o = getCurrentFocus();
         if (o != null) sonSecim = o.getTag();
+        gorunum = gorunumSurumu;
+        slayt.durdur();
         Ui.temaYukle(prefs);
         setContentView(arayuz());
         kaynaklariDoldur();
+        macDoldur();
         uygulamalariDoldur();
         eylemleriDoldur();
         secimiGeriVer();
@@ -517,6 +824,15 @@ public class MainActivity extends Activity {
         if (a == null) return;
         a.runOnUiThread(() -> {
             if (!a.isFinishing() && !Ui.t().ad.equals(a.prefs.tema())) a.temaUygula();
+        });
+    }
+
+    /** Telefon mac kartini ya da duvar kagidini degistirince; ana ekran arkadaysa donuste yenilenir. */
+    static void gorunumDegisti() {
+        gorunumSurumu++;
+        final MainActivity a = onPlanda;
+        if (a != null) a.runOnUiThread(() -> {
+            if (!a.isFinishing() && a.gorunum != gorunumSurumu) a.temaUygula();
         });
     }
 
@@ -737,20 +1053,27 @@ public class MainActivity extends Activity {
     // ---- Diger pencereler ----
 
     private void secenekler(final Apps.Uygulama u) {
+        final boolean favori = prefs.favoriler().contains(u.paket);
         new Pencere(this, R.drawable.s_tv, u.ad)
-                .liste(new String[]{"Başa taşı", "Gizle", "Kaldır", "Uygulama bilgisi"}, w -> {
+                .liste(new String[]{favori ? "Favorilerden çıkar" : "Favorilere ekle",
+                        "Başa taşı", "Gizle", "Kaldır", "Uygulama bilgisi"}, w -> {
                     if (w == 0) {
+                        prefs.favori(u.paket, !favori);
+                        uygulamalariDoldur();
+                        odaklan("u:" + u.paket);
+                    } else if (w == 1) {
                         prefs.basaTasi(u.paket);
                         uygulamalariDoldur();
                         View ilk = izgara.getChildAt(0);
                         if (ilk != null) ((ViewGroup) ilk).getChildAt(0).requestFocus();
-                    } else if (w == 1) {
+                    } else if (w == 2) {
                         prefs.gizle(u.paket, true);
+                        prefs.favori(u.paket, false);
                         uygulamalariDoldur();
                         ilkKartaOdaklan();
                         Toast.makeText(this, u.ad + " gizlendi. Ayarlar'dan geri getirebilirsiniz.",
                                 Toast.LENGTH_LONG).show();
-                    } else if (w == 2) {
+                    } else if (w == 3) {
                         kaldirSor(u.paket, u.ad);
                     } else {
                         uygulamaBilgisi(u.paket);
@@ -887,6 +1210,11 @@ public class MainActivity extends Activity {
         Date simdi = new Date();
         saat.setText(new SimpleDateFormat("HH:mm", TR).format(simdi));
         tarih.setText(new SimpleDateFormat("d MMMM EEEE", TR).format(simdi));
+        Mac m = prefs.mac();
+        if (m == null && macSayaci != null) macDoldur();
+        else if (m != null && macSayaci != null) macSayaci.setText(m.geriSayim());
+        slayt.yaz(saat.getText().toString(), tarih.getText().toString(),
+                m == null ? "" : m.baslik() + "  ·  " + m.geriSayim());
         String ip = RemoteService.ip();
         StringBuilder sb = new StringBuilder();
         sb.append(ip == null ? "Ağ bağlantısı yok" : "Telefon  " + ip + ":" + RemoteService.PORT + "  ·  PIN " + prefs.pin());

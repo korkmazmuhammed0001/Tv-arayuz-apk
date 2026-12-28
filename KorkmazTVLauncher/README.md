@@ -4,6 +4,10 @@
 
 - **Yerleşik uygulamaları kaldırma:** Netflix, Prime Video gibi silinmeyen uygulamalar bilgisayarsız kaldırılır, istenirse geri getirilir. (Ayarlar > Yerleşik uygulamalar ya da kartta OK'a basılı tutun.)
 - **Telefon kumandası:** TV'de **Telefon** düğmesine basıp QR kodu okutun. Telefon ve TV aynı Wi-Fi'da olmalı.
+- **Maç günü kartı:** Rakip, tarih ve geri sayım. TV'de Ayarlar'dan ya da telefondan girilir, maçtan sonra kendiliğinden kalkar.
+- **Favoriler:** Uygulamada OK'a basılı tutup **Favorilere ekle**. Favoriler üstte ayrı bir şeritte durur, sırası değiştirilebilir.
+- **Ekran koruyucu:** Dokunulmayınca Beşiktaş duvar kağıtları büyük saatle döner. Süresi Ayarlar'dan değişir ya da kapatılır.
+- **Telefondan duvar kağıdı:** Kumandada **Daha fazla > Fotoğraf seç**.
 - **Kaynaklar:** Canlı TV, HDMI ve AV girişleri ana ekranda.
 - **Uyku zamanlayıcı, uygulama gizleme ve öne alma, üç tema.**
 - **Hızlandır:** Arka planda bekleyen işlemleri kapatır, gerçekten boşalan RAM'i gösterir.

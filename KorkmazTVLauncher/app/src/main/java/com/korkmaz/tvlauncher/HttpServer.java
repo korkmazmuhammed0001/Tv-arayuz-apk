@@ -110,6 +110,10 @@ final class HttpServer {
                 if (i > 0) basliklar.put(l.substring(0, i).trim().toLowerCase(Locale.US), l.substring(i + 1).trim());
             }
             int uzunluk = sayi(basliklar.get("content-length"), 0);
+            if (p[0].equals("POST") && p[1].equals("/api/duvar")) {
+                yaz(sk.getOutputStream(), duvarAl(sk.getInetAddress().getHostAddress(), basliklar.get("x-pin"), in, uzunluk));
+                return;
+            }
             if (uzunluk < 0 || uzunluk > 8192) {
                 yaz(sk.getOutputStream(), metin(400, "Çok büyük istek"));
                 return;
@@ -134,6 +138,20 @@ final class HttpServer {
             yaz(sk.getOutputStream(), yonlendir(sk.getInetAddress().getHostAddress(), yol, sorgu, basliklar, new String(govde, 0, n, StandardCharsets.UTF_8)));
         } catch (Exception ignored) {
         }
+    }
+
+    /** Duvar kagidi yukleme: govde ancak PIN dogruysa okunur. */
+    private Yanit duvarAl(String istemci, String pin, InputStream in, int uzunluk) throws IOException, JSONException {
+        int red = pinDenetle(istemci, pin);
+        if (red != 0) return pinReddi(red);
+        if (uzunluk <= 0 || uzunluk > Duvar.EN_COK) return metin(400, "Resim çok büyük");
+        if (!Duvar.kaydet(s, in, uzunluk)) return metin(400, "Resim açılamadı");
+        MainActivity.gorunumDegisti();
+        return tamam();
+    }
+
+    private static Yanit pinReddi(int kod) throws JSONException {
+        return json(kod, new JSONObject().put("hata", kod == 429 ? "bekle" : "pin"));
     }
 
     private Yanit yonlendir(String istemci, String yol, Map<String, String> q, Map<String, String> basliklar, String govde)
@@ -163,7 +181,7 @@ final class HttpServer {
 
         String pin = basliklar.containsKey("x-pin") ? basliklar.get("x-pin") : q.get("k");
         int red = pinDenetle(istemci, pin);
-        if (red != 0) return json(red, new JSONObject().put("hata", red == 429 ? "bekle" : "pin"));
+        if (red != 0) return pinReddi(red);
 
         switch (yol) {
             case "/api/durum":
@@ -181,6 +199,31 @@ final class HttpServer {
                 MainActivity.temaDegisti();
                 return json(200, new JSONObject().put("tema", t));
             }
+            case "/api/mac": {
+                if (!govde.isEmpty()) {
+                    JSONObject g;
+                    try {
+                        g = new JSONObject(govde);
+                    } catch (JSONException e) {
+                        return metin(400, "Geçersiz istek");
+                    }
+                    String rakip = Mac.temizle(g.optString("rakip"));
+                    long zaman = Mac.coz(g.optString("tarih"), g.optString("saat"), "yyyy-MM-dd");
+                    if (zaman < 0) return metin(400, "Tarih geçersiz");
+                    prefs.macAyarla(rakip, rakip.isEmpty() ? 0 : zaman);
+                    MainActivity.gorunumDegisti();
+                }
+                Mac m = prefs.mac();
+                return json(200, new JSONObject()
+                        .put("rakip", m == null ? "" : m.rakip)
+                        .put("tarih", m == null ? "" : m.yaz("yyyy-MM-dd"))
+                        .put("saat", m == null ? "" : m.yaz("HH:mm"))
+                        .put("duvar", Duvar.var(s)));
+            }
+            case "/api/duvar-sil":
+                Duvar.sil(s);
+                MainActivity.gorunumDegisti();
+                return tamam();
             case "/api/uygulamalar": {
                 JSONArray a = new JSONArray();
                 for (Apps.Uygulama u : Apps.yukle(s, prefs, MainActivity.HARIC, false)) {

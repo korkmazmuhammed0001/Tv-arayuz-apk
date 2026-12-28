@@ -432,6 +432,8 @@ public class MainActivity extends Activity {
                         this::slaytAyari)
                 .satir(R.drawable.s_resim, "Duvar kağıdı", Duvar.var(this) ? "Telefondan yüklenen resim" : "Kartal",
                         this::duvarAyari)
+                .satir(R.drawable.s_tv, "Kaynak kartları",
+                        prefs.kaynaklarAcik() ? "Açık: Canlı TV, HDMI, AV" : "Kapalı", this::kaynakAyari)
                 .satir(R.drawable.s_tv, "TV ayarları", "Görüntü, ses, kanallar",
                         () -> ac(new Intent(Settings.ACTION_SETTINGS)))
                 .satir(R.drawable.s_wifi, "Wi-Fi", "Ağ seç veya değiştir",
@@ -441,6 +443,16 @@ public class MainActivity extends Activity {
     }
 
     // ---- Kaynaklar ----
+
+    private void kaynakAyari() {
+        boolean acik = !prefs.kaynaklarAcik();
+        prefs.kaynaklarAyarla(acik);
+        kaynaklariDoldur();
+        if (getCurrentFocus() == null) ilkKartaOdaklan();
+        Toast.makeText(this, !acik ? "Kaynak kartları kapatıldı"
+                : Sources.liste(this).isEmpty() ? "Bu TV'de gösterilecek kaynak bulunamadı"
+                : "Kaynak kartları açıldı", Toast.LENGTH_LONG).show();
+    }
 
     private void kaynaklariDoldur() {
         View odak = getCurrentFocus();

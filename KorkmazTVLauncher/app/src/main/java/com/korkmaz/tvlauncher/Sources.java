@@ -25,7 +25,7 @@ import java.util.List;
  */
 final class Sources {
     static final String CANLI_TV = "com.zeasn.livetv";
-    private static final String UYDU = "uydu";
+    private static final String UYDU = "uydu", CANLI = "canli";
 
     static final class Kaynak {
         final String id, ad;
@@ -61,8 +61,9 @@ final class Sources {
     }
 
     static List<Kaynak> liste(Context c) {
+        if (!new Prefs(c).kaynaklarAcik()) return new ArrayList<>();
         boolean whale = whaleCanliTv(c);
-        List<Kaynak> yayinlar = new ArrayList<>();
+        String anten = null;
         List<Kaynak> harici = new ArrayList<>();
         TvInputManager tim = (TvInputManager) c.getSystemService(Context.TV_INPUT_SERVICE);
         if (tim != null) {
@@ -70,15 +71,15 @@ final class Sources {
                 for (TvInputInfo t : tim.getTvInputList()) {
                     int tur = t.getType();
                     if (tur == TvInputInfo.TYPE_TUNER) {
-                        // Whale'de uydu/anten tek "Uydu" kartiyla aciliyor; standart yolda her tuner ayri.
-                        if (!whale) yayinlar.add(new Kaynak(t.getId(), yayinAdi(c, t), true, true));
+                        // Play Filmler gibi uygulamalar da kendini yayin girisi diye tanitir; onlar atlanir.
+                        if (anten == null && donanim(t.getId())) anten = t.getId();
                     } else if (tur != TvInputInfo.TYPE_OTHER) {
                         harici.add(new Kaynak(t.getId(), isim(c, t), false, !whale));
                     }
                 }
             } catch (RuntimeException ignored) {
                 harici.clear();
-                yayinlar.clear();
+                anten = null;
             }
         }
         if (harici.isEmpty() && whale) {
@@ -92,8 +93,8 @@ final class Sources {
         });
         List<Kaynak> l = new ArrayList<>();
         if (whale) l.add(new Kaynak(UYDU, "Uydu", true, false));
-        else if (yayinlar.size() == 1) l.add(new Kaynak(yayinlar.get(0).id, "Canlı TV", true, true));
-        else l.addAll(yayinlar);
+        else if (anten != null) l.add(new Kaynak(anten, "Canlı TV", true, true)); // hepsi ayni uygulamayi acar
+        else if (!harici.isEmpty() && canliTvPaketi(c) != null) l.add(new Kaynak(CANLI, "Canlı TV", true, true));
         l.addAll(harici);
         return l;
     }
@@ -107,9 +108,9 @@ final class Sources {
         return ad;
     }
 
-    private static String yayinAdi(Context c, TvInputInfo t) {
-        CharSequence s = t.loadLabel(c);
-        return s == null || s.toString().trim().isEmpty() ? "Canlı TV" : s.toString().trim();
+    /** Android, TV'nin gercek girislerine "paket/.Servis/HW5" bicimli kimlik verir; uygulamalarinkinde HW yoktur. */
+    static boolean donanim(String id) {
+        return id != null && id.matches(".+/HW\\d+");
     }
 
     static Kaynak bul(Context c, String id) {

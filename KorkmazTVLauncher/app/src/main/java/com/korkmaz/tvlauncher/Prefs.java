@@ -58,6 +58,15 @@ final class Prefs {
         sp.edit().putLong("uykuBitis", ms).apply();
     }
 
+    /** Canli TV, HDMI ve AV kartlari; istenmedikce gosterilmez. */
+    boolean kaynaklarAcik() {
+        return sp.getBoolean("kaynaklar", false);
+    }
+
+    void kaynaklarAyarla(boolean acik) {
+        sp.edit().putBoolean("kaynaklar", acik).apply();
+    }
+
     Set<String> gizliler() {
         return new HashSet<>(sp.getStringSet("gizli", Collections.<String>emptySet()));
     }

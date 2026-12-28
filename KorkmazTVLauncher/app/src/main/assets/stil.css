@@ -62,6 +62,7 @@ h3{font-size:18px;color:var(--mavi);margin:22px 2px 10px}section>h3:first-child{
 .btn.secili{background:var(--cip);border-color:var(--mavi);color:var(--mavi)}
 .btn.yesil{background:var(--yesil);border-color:var(--yesil);color:#fff}
 .btn.kirmizi{background:#b3261e;border-color:#b3261e;color:#fff}
+.btn:disabled{opacity:.45}
 .bas{transform:scale(.94)}.btn.bas,.yuv.bas,.kol button.bas{background:var(--cip)}
 .btn.yesil.bas,.btn.kirmizi.bas{filter:brightness(.85)}
 [data-k]{touch-action:none}

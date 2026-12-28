@@ -36,7 +36,7 @@ function simge(ad) {
 function api(yol, secenek) {
   const o = secenek || {};
   const c = new AbortController();
-  const z = setTimeout(() => c.abort(), 6000);
+  const z = setTimeout(() => c.abort(), o.sure || 6000);
   o.signal = c.signal;
   o.headers = { 'X-Pin': pin };
   return fetch('/api/' + yol, o).then((r) => {
@@ -150,6 +150,7 @@ document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click
   document.querySelectorAll('main section').forEach((s) => s.classList.toggle('on', s.id === 's-' + b.dataset.s));
   $('main').scrollTop = 0;
   if (b.dataset.s === 'ac') listeleriAl();
+  if (b.dataset.s === 'daha') macAl();
 }));
 
 // ---- Basma efekti: sayfadaki tum dugmelerde ayni his ----
@@ -316,6 +317,66 @@ $('#yazi').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preve
     }).catch(() => {});
   });
   $('#uykuListe').appendChild(b);
+});
+
+// ---- Mac gunu karti ----
+function macYaz(d) {
+  $('#macRakip').value = d.rakip;
+  $('#macTarih').value = d.tarih;
+  $('#macSaat').value = d.saat;
+  $('#macSil').disabled = !d.rakip;
+  $('#duvarSil').disabled = !d.duvar;
+}
+function macAl() { api('mac').then(macYaz).catch(() => {}); }
+function macGonder(m, mesaj) {
+  titre();
+  api('mac', { method: 'POST', body: JSON.stringify(m) }).then((d) => { macYaz(d); toast(mesaj); })
+    .catch((e) => { if (e.message !== 'pin' && e.message !== 'bekle') toast('Kaydedilemedi'); });
+}
+$('#macKaydet').addEventListener('click', () => {
+  const rakip = $('#macRakip').value.trim();
+  if (!rakip) { toast('Rakibi yazın'); $('#macRakip').focus(); return; }
+  macGonder({ rakip, tarih: $('#macTarih').value, saat: $('#macSaat').value }, "Maç kartı TV'de");
+});
+$('#macSil').addEventListener('click', () => macGonder({ rakip: '' }, 'Maç kartı kaldırıldı'));
+
+// ---- Duvar kagidi: resim telefonda 1920x1080'e sigacak kadar kucultulup JPEG olarak gonderilir ----
+function kucult(dosya) {
+  return new Promise((tamam, olmadi) => {
+    const r = new Image(), adres = URL.createObjectURL(dosya);
+    r.onload = () => {
+      URL.revokeObjectURL(adres);
+      const o = Math.min(1, Math.max(1920 / r.naturalWidth, 1080 / r.naturalHeight));
+      const g = Math.round(r.naturalWidth * o), y = Math.round(r.naturalHeight * o);
+      // Ekrani dolduran orta bolum yeter; cok uzun resimler gereksiz buyumesin.
+      const t = document.createElement('canvas');
+      t.width = Math.min(g, 1920);
+      t.height = Math.min(y, 1080);
+      t.getContext('2d').drawImage(r, (t.width - g) / 2, (t.height - y) / 2, g, y);
+      t.toBlob((b) => (b ? tamam(b) : olmadi(new Error('resim'))), 'image/jpeg', 0.88);
+    };
+    r.onerror = () => { URL.revokeObjectURL(adres); olmadi(new Error('resim')); };
+    r.src = adres;
+  });
+}
+$('#duvarSec').addEventListener('click', () => { titre(); $('#duvarDosya').click(); });
+$('#duvarDosya').addEventListener('change', () => {
+  const d = $('#duvarDosya').files[0];
+  $('#duvarDosya').value = '';
+  if (!d) return;
+  toast('Gönderiliyor');
+  $('#duvarSec').disabled = true;
+  kucult(d).then((b) => api('duvar', { method: 'POST', body: b, sure: 30000 }))
+    .then(() => { $('#duvarSil').disabled = false; toast('Duvar kağıdı değişti'); })
+    .catch((e) => {
+      if (e.message === 'pin' || e.message === 'bekle') return;
+      toast(e.message === 'resim' || e.message === 'ret' ? 'Bu resim açılamadı, başka bir tane deneyin' : 'Gönderilemedi, yeniden deneyin');
+    })
+    .finally(() => { $('#duvarSec').disabled = false; });
+});
+$('#duvarSil').addEventListener('click', () => {
+  titre();
+  gonder('duvar-sil', '', 'Kartal geri geldi').then(macAl);
 });
 
 // ---- Durum ----

@@ -85,6 +85,53 @@ final class Prefs {
         sp.edit().putStringSet("kaldirilan", s).apply();
     }
 
+    /** Mac gunu karti; girilmemisse ya da mac coktan gectiyse null. */
+    Mac mac() {
+        String r = sp.getString("macRakip", "");
+        if (r.isEmpty()) return null;
+        Mac m = new Mac(r, sp.getLong("macZaman", 0));
+        return m.gecti() ? null : m;
+    }
+
+    /** Bos rakip karti kaldirir. */
+    void macAyarla(String rakip, long zaman) {
+        sp.edit().putString("macRakip", rakip).putLong("macZaman", zaman).apply();
+    }
+
+    /** Ekran koruyucunun kac dakika sonra baslayacagi; 0 ise kapali. */
+    int slaytDakika() {
+        return sp.getInt("slayt", 3);
+    }
+
+    void slaytAyarla(int dakika) {
+        sp.edit().putInt("slayt", dakika).apply();
+    }
+
+    List<String> favoriler() {
+        String s = sp.getString("favori", "");
+        return s.isEmpty() ? new ArrayList<String>() : new ArrayList<>(Arrays.asList(s.split(",")));
+    }
+
+    private void favoriYaz(List<String> l) {
+        sp.edit().putString("favori", TextUtils.join(",", l)).apply();
+    }
+
+    void favori(String paket, boolean ekle) {
+        List<String> l = favoriler();
+        l.remove(paket);
+        if (ekle) l.add(paket);
+        favoriYaz(l);
+    }
+
+    /** Iki favorinin yerini degistirir (saga/sola tasima). */
+    void favoriDegistir(String a, String b) {
+        List<String> l = favoriler();
+        int ia = l.indexOf(a), ib = l.indexOf(b);
+        if (ia < 0 || ib < 0) return;
+        Collections.swap(l, ia, ib);
+        favoriYaz(l);
+    }
+
     List<String> sira() {
         String s = sp.getString("sira", "");
         return s.isEmpty() ? new ArrayList<String>() : new ArrayList<>(Arrays.asList(s.split(",")));

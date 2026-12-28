@@ -2,7 +2,7 @@
 
 ## Neler var
 
-- **Yerleşik uygulamaları kaldırma:** Netflix, Prime Video gibi silinmeyen uygulamalar bilgisayarsız kaldırılır, istenirse geri getirilir. (Ayarlar > Yerleşik uygulamalar ya da kartta OK'a basılı tutun.)
+- **Yerleşik uygulamaları kapatma:** Netflix, Prime Video gibi silinmeyen uygulamalar bilgisayarsız kapatılır, istenirse geri açılır. (Ayarlar > Yerleşik uygulamalar ya da kartta OK'a basılı tutun.)
 - **Telefon kumandası:** TV'de **Telefon** düğmesine basıp QR kodu okutun. Telefon ve TV aynı Wi-Fi'da olmalı.
 - **Maç günü kartı:** Beşiktaş'ın sıradaki maçı ve geri sayım kendiliğinden gelir. Kartta OK'a basınca sonraki maçlar görünür, istenirse elle maç girilir.
 - **Favoriler:** Uygulamada OK'a basılı tutup **Favorilere ekle**. Favoriler üstte ayrı bir şeritte durur, sırası değiştirilebilir.
@@ -15,17 +15,19 @@
 
 ## Bir kez yapılacak ayar
 
-Yerleşik uygulama kaldırma, Hızlandır ve telefondaki yön tuşları TV'nin hata ayıklama iznini kullanır:
+Yerleşik uygulama kapatma, Hızlandır ve telefondaki yön tuşları TV'nin hata ayıklama iznini kullanır:
 
 1. TV ayarlarında **Hakkında** bölümündeki "Android TV OS derlemesi" (ya da "Yapı") satırına 7 kez basın.
 2. **Geliştirici seçenekleri**'nde "USB hata ayıklama"yı açın.
 3. Çıkan soruda "Her zaman izin ver"i işaretleyip onaylayın.
 
-Yalnızca kablosuz hata ayıklama (eşleştirme kodu) sunan TV'lerde bu yol çalışmaz; `debloat_tv.bat` ile bilgisayardan kaldırılabilir.
+Yalnızca kablosuz hata ayıklama (eşleştirme kodu) sunan TV'lerde bu yol çalışmaz; `debloat_tv.bat` ile bilgisayardan kapatılabilir.
 
-## Yerleşik uygulama kaldırınca ne olur
+## Yerleşik uygulama kapatınca ne olur
 
-Güncellemeleri ve verisi silinir. Fabrika kopyası TV'nin salt okunur bölümünde kaldığı için o alan boşalmaz. Fabrika ayarlarına dönülürse uygulamalar geri gelir. TV'nin ana ekranı, klavyesi, ayarları ve Play hizmetleri kilitlidir, kaldırılamaz.
+Android ayarlarındaki "Devre dışı bırak" ile aynıdır: uygulama çalışmaz ve görünmez ama silinmez, yer de açılmaz. Yalnızca görünmesin istiyorsanız **Gizle** daha güvenlidir, sisteme hiç dokunmaz. TV'nin ana ekranı, klavyesi, ayarları ve Play hizmetleri kilitlidir, kapatılamaz.
+
+Sistem uygulamalarını ve Android'in kendi ana ekranını silmeyin.
 
 ## Yayın
 

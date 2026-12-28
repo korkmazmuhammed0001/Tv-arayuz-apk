@@ -1,1 +1,1 @@
-Beşiktaş'ın sıradaki maçı artık ana ekrana kendiliğinden geliyor. Sonraki maçlar için kartın üstünde OK'a basın.
+Yerleşik uygulamalar artık silinmiyor, kapatılıyor ve tek tuşla geri açılıyor. Ana ekran, uygulamalar değişirken daha az yoruluyor.

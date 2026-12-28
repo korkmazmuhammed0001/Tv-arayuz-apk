@@ -213,11 +213,12 @@ final class HttpServer {
                     prefs.macAyarla(rakip, rakip.isEmpty() ? 0 : zaman);
                     MainActivity.gorunumDegisti();
                 }
-                Mac m = prefs.mac();
+                Mac m = prefs.elleMac(), sirada = Fikstur.goster(s, prefs);
                 return json(200, new JSONObject()
                         .put("rakip", m == null ? "" : m.rakip)
                         .put("tarih", m == null ? "" : m.yaz("yyyy-MM-dd"))
                         .put("saat", m == null ? "" : m.yaz("HH:mm"))
+                        .put("sirada", sirada == null ? "" : sirada.baslik() + ", " + sirada.ayrinti())
                         .put("duvar", Duvar.var(s)));
             }
             case "/api/duvar-sil":

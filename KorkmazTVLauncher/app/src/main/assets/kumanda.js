@@ -325,6 +325,8 @@ function macYaz(d) {
   $('#macTarih').value = d.tarih;
   $('#macSaat').value = d.saat;
   $('#macSil').disabled = !d.rakip;
+  $('#macBilgi').textContent = (d.sirada ? "TV'deki maç: " + d.sirada + '. ' : '')
+    + (d.rakip ? 'Silerseniz sıradaki maç kendiliğinden gelir.' : 'Maçlar kendiliğinden gelir. Başka bir maç göstermek isterseniz yazın.');
   $('#duvarSil').disabled = !d.duvar;
 }
 function macAl() { api('mac').then(macYaz).catch(() => {}); }
@@ -338,7 +340,7 @@ $('#macKaydet').addEventListener('click', () => {
   if (!rakip) { toast('Rakibi yazın'); $('#macRakip').focus(); return; }
   macGonder({ rakip, tarih: $('#macTarih').value, saat: $('#macSaat').value }, "Maç kartı TV'de");
 });
-$('#macSil').addEventListener('click', () => macGonder({ rakip: '' }, 'Maç kartı kaldırıldı'));
+$('#macSil').addEventListener('click', () => macGonder({ rakip: '' }, 'Maç silindi'));
 
 // ---- Duvar kagidi: resim telefonda 1920x1080'e sigacak kadar kucultulup JPEG olarak gonderilir ----
 function kucult(dosya) {

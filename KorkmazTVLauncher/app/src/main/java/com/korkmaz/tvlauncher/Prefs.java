@@ -85,11 +85,11 @@ final class Prefs {
         sp.edit().putStringSet("kaldirilan", s).apply();
     }
 
-    /** Mac gunu karti; girilmemisse ya da mac coktan gectiyse null. */
-    Mac mac() {
+    /** Elle girilen mac; girilmemisse ya da mac coktan gectiyse null. */
+    Mac elleMac() {
         String r = sp.getString("macRakip", "");
         if (r.isEmpty()) return null;
-        Mac m = new Mac(r, sp.getLong("macZaman", 0));
+        Mac m = new Mac(r, sp.getLong("macZaman", 0), true, "");
         return m.gecti() ? null : m;
     }
 

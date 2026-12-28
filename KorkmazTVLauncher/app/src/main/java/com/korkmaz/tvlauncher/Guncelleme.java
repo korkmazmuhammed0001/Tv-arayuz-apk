@@ -65,6 +65,11 @@ final class Guncelleme {
         final Context app = c.getApplicationContext();
         new Thread(() -> {
             try {
+                if (Fikstur.yenile(app)) MainActivity.gorunumDegisti();
+            } catch (Exception ignored) {
+                // Mac listesi alinamazsa eldekiyle devam; guncelleme denetimini etkilemez.
+            }
+            try {
                 JSONObject j = new JSONObject(new String(indir(ADRES), StandardCharsets.UTF_8));
                 Bilgi b = null;
                 if (j.getInt("kod") > surumKodu(app)) {
@@ -142,7 +147,7 @@ final class Guncelleme {
         }
     }
 
-    private static byte[] indir(String adres) throws IOException {
+    static byte[] indir(String adres) throws IOException {
         HttpURLConnection b = (HttpURLConnection) new URL(adres).openConnection();
         b.setConnectTimeout(10000);
         b.setReadTimeout(30000);

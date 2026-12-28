@@ -4,7 +4,7 @@
 
 - **Yerleşik uygulamaları kaldırma:** Netflix, Prime Video gibi silinmeyen uygulamalar bilgisayarsız kaldırılır, istenirse geri getirilir. (Ayarlar > Yerleşik uygulamalar ya da kartta OK'a basılı tutun.)
 - **Telefon kumandası:** TV'de **Telefon** düğmesine basıp QR kodu okutun. Telefon ve TV aynı Wi-Fi'da olmalı.
-- **Maç günü kartı:** Rakip, tarih ve geri sayım. TV'de Ayarlar'dan ya da telefondan girilir, maçtan sonra kendiliğinden kalkar.
+- **Maç günü kartı:** Beşiktaş'ın sıradaki maçı ve geri sayım kendiliğinden gelir. Kartta OK'a basınca sonraki maçlar görünür, istenirse elle maç girilir.
 - **Favoriler:** Uygulamada OK'a basılı tutup **Favorilere ekle**. Favoriler üstte ayrı bir şeritte durur, sırası değiştirilebilir.
 - **Ekran koruyucu:** Dokunulmayınca Beşiktaş duvar kağıtları büyük saatle döner. Süresi Ayarlar'dan değişir ya da kapatılır.
 - **Telefondan duvar kağıdı:** Kumandada **Daha fazla > Fotoğraf seç**.
@@ -32,6 +32,10 @@ Güncellemeleri ve verisi silinir. Fabrika kopyası TV'nin salt okunur bölümü
 `app/build.gradle.kts` içindeki `versionCode` ve `versionName` artırılıp `YENILIKLER.txt` yazılır, `main` dalına gönderilir. GitHub APK'yı imzalayıp yayınlar, TV'ler güncellemeyi kendisi görür.
 
 Bunun için repo ayarlarında (Settings > Secrets and variables > Actions) iki gizli değer gerekir: `KORKMAZ_KEYSTORE_B64` ve `KORKMAZ_KEYSTORE_PASS`. Anahtar repoya konmaz; kaybolursa eski kurulumlar güncellenemez.
+
+## Maç listesi
+
+Maçlar `app/src/main/assets/maclar.json` dosyasında. Yeni maç açıklanınca satır eklenip `guncel` tarihi değiştirilir ve `main` dalına gönderilir; TV'ler listeyi kendisi alır, yeni sürüm gerekmez. Saatler Türkiye saatidir, yalnızca kesinleşen maçlar yazılır. Yabancı takım adları büyük harfle yazılır (OMONIA), yoksa ekranda OMONİA olur.
 
 ## Kullanılan kodlar
 

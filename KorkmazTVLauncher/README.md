@@ -8,7 +8,7 @@
 - **Favoriler:** Uygulamada OK'a basılı tutup **Favorilere ekle**. Favoriler üstte ayrı bir şeritte durur, sırası değiştirilebilir.
 - **Ekran koruyucu:** Dokunulmayınca Beşiktaş duvar kağıtları büyük saatle döner. Süresi Ayarlar'dan değişir ya da kapatılır.
 - **Telefondan duvar kağıdı:** Kumandada **Daha fazla > Fotoğraf seç**.
-- **Kaynaklar:** Canlı TV, HDMI ve AV girişleri ana ekranda.
+- **Kaynaklar:** Canlı TV, HDMI ve AV kartları Ayarlar > **Kaynak kartları** ile açılır, normalde kapalıdır.
 - **Uyku zamanlayıcı, uygulama gizleme ve öne alma, üç tema.**
 - **Hızlandır:** Arka planda bekleyen işlemleri kapatır, gerçekten boşalan RAM'i gösterir.
 - **Kendini güncelleme:** Yeni sürüm çıkınca üst çubukta düğme belirir.

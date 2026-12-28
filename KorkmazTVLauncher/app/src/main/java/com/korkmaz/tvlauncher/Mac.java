@@ -55,8 +55,12 @@ final class Mac {
         return ev ? "BEŞİKTAŞ - " + r : r + " - BEŞİKTAŞ";
     }
 
+    String zamanYazi() {
+        return zaman == 0 ? "Tarih belli değil" : yaz("d MMMM EEEE, HH:mm");
+    }
+
     String ayrinti() {
-        String t = zaman == 0 ? "Tarih belli değil" : yaz("d MMMM EEEE, HH:mm");
+        String t = zamanYazi();
         return tur.isEmpty() ? t : t + "  ·  " + tur;
     }
 

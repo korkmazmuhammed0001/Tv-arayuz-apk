@@ -58,6 +58,15 @@ final class Prefs {
         sp.edit().putLong("uykuBitis", ms).apply();
     }
 
+    /** Ana ekrandan ya da telefondan son acilan uygulama; yoksa bos. */
+    String sonAcilan() {
+        return sp.getString("sonAcilan", "");
+    }
+
+    void sonAcilanAyarla(String paket) {
+        sp.edit().putString("sonAcilan", paket).apply();
+    }
+
     /** Canli TV, HDMI ve AV kartlari; istenmedikce gosterilmez. */
     boolean kaynaklarAcik() {
         return sp.getBoolean("kaynaklar", false);

@@ -172,6 +172,47 @@ final class Adb {
         }
     }
 
+    // ---- Surekli akis (sanal fare). Yalnizca bu is icin ayrilmis Adb nesnesinde ve tek is parcaciginda kullanilir. ----
+
+    private int akisId, akisUzak;
+
+    void akisAc(String hizmet) throws Exception {
+        try {
+            baglan();
+        } catch (ConnectException e) {
+            kapatSessiz();
+            durum = ADB_YOK;
+            throw e;
+        }
+        akisId = ++sonId;
+        gonder(OPEN, akisId, 0, (hizmet + "\0").getBytes(StandardCharsets.UTF_8));
+        soket.setSoTimeout(8000);
+        akisOnay();
+    }
+
+    void akisYaz(byte[] veri) throws IOException {
+        gonder(WRTE, akisId, akisUzak, veri);
+        akisOnay();
+    }
+
+    void akisKapat() {
+        kapatSessiz();
+    }
+
+    private void akisOnay() throws IOException {
+        int[] b = new int[6];
+        while (true) {
+            oku(b);
+            if (b[2] != akisId) continue;
+            if (b[0] == OKAY) {
+                akisUzak = b[1];
+                return;
+            }
+            if (b[0] == WRTE) gonder(OKAY, akisId, b[1], null);
+            else if (b[0] == CLSE) throw new IOException("akis kapandi");
+        }
+    }
+
     private void baglan() throws Exception {
         if (soket != null && !soket.isClosed() && HAZIR.equals(durum)) return;
         kapatSessiz();
@@ -252,6 +293,12 @@ final class Adb {
 
     private void anahtarYukle() throws Exception {
         if (anahtar != null) return;
+        synchronized (Adb.class) { // iki baglanti ayni anda iki ayri anahtar uretmesin
+            anahtarOkuYaDaUret();
+        }
+    }
+
+    private void anahtarOkuYaDaUret() throws Exception {
         File gizli = new File(c.getFilesDir(), "adbkey");
         File acik = new File(c.getFilesDir(), "adbkey.pub");
         KeyFactory kf = KeyFactory.getInstance("RSA");

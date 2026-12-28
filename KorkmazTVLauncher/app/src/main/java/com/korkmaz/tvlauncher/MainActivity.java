@@ -50,7 +50,7 @@ import java.util.Set;
 public class MainActivity extends Activity {
     /** Listede gosterilmeyenler: kendimiz ve zaten dugmesi olan ayarlar. */
     static final Set<String> HARIC = new HashSet<>(Arrays.asList(
-            "com.korkmaz.tvlauncher", Sources.CANLI_TV, "com.android.tv.settings"));
+            BuildConfig.APPLICATION_ID, Sources.CANLI_TV, "com.android.tv.settings"));
 
     private static final int SUTUN = 5;
     /** Telefon temayi degistirince on plandaki ana ekrana haber vermek icin. */
@@ -560,7 +560,7 @@ public class MainActivity extends Activity {
     }
 
     private void anaEkranYap() {
-        adbCalistir("cmd package set-home-activity " + getPackageName() + "/.MainActivity", cikti -> {
+        adbCalistir("cmd package set-home-activity " + getPackageName() + "/" + MainActivity.class.getName(), cikti -> {
             eylemleriDoldur();
             // Bazi Google TV'ler secimi geri aliyor; komuta degil sonuca bakiyoruz.
             Toast.makeText(this, varsayilanAnaEkran() ? "KORKMAZ TV artık ana ekran"

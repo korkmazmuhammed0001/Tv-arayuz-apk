@@ -5,6 +5,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
+import android.util.Base64;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -20,6 +21,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
@@ -28,6 +30,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Telefon kumandasi icin kucuk HTTP sunucusu. Sayfa herkese acik, /api/ altindaki
@@ -53,6 +56,7 @@ final class HttpServer {
     private final ExecutorService havuz = Executors.newFixedThreadPool(3);
     private final Map<String, byte[]> ikonlar = new ConcurrentHashMap<>();
     private final Set<String> guvenliler = new HashSet<>();
+    private final AtomicInteger fareSayisi = new AtomicInteger();
     private int yanlis;
     private long kilitBitis;
     private volatile boolean calisiyor;
@@ -96,7 +100,9 @@ final class HttpServer {
     }
 
     private void isle(Socket c) {
-        try (Socket sk = c) {
+        boolean devret = false;
+        try {
+            Socket sk = c;
             sk.setSoTimeout(10000);
             InputStream in = new BufferedInputStream(sk.getInputStream());
             String ilk = satir(in);
@@ -135,9 +141,96 @@ final class HttpServer {
                     if (e > 0) sorgu.put(coz(parca.substring(0, e)), coz(parca.substring(e + 1)));
                 }
             }
+            if (yol.equals("/api/fare") && basliklar.containsKey("sec-websocket-key")) {
+                // Tarayici WebSocket'te baslik gonderemez, PIN adreste gelir; yanlis deneme siniri burada da gecerli.
+                int red = pinDenetle(sk.getInetAddress().getHostAddress(), sorgu.get("k"));
+                if (red != 0) {
+                    yaz(sk.getOutputStream(), pinReddi(red));
+                    return;
+                }
+                if (fareSayisi.get() >= 4) return;
+                String anahtar = basliklar.get("sec-websocket-key");
+                Thread t = new Thread(() -> fareDinle(sk, in, anahtar), "fare-ws");
+                t.setDaemon(true);
+                t.start();
+                devret = true;
+                return;
+            }
             yaz(sk.getOutputStream(), yonlendir(sk.getInetAddress().getHostAddress(), yol, sorgu, basliklar, new String(govde, 0, n, StandardCharsets.UTF_8)));
         } catch (Exception ignored) {
+        } finally {
+            if (!devret) kapat(c);
         }
+    }
+
+    private static void kapat(Socket c) {
+        try {
+            c.close();
+        } catch (IOException ignored) {
+        }
+    }
+
+    // ---- Fare: dokunmatik alandan gelen hareketler tek bir WebSocket baglantisindan akar ----
+
+    private void fareDinle(Socket c, InputStream in, String anahtar) {
+        fareSayisi.incrementAndGet();
+        try {
+            c.setTcpNoDelay(true);
+            c.setSoTimeout(40000); // telefon 15 saniyede bir "p" yollar
+            OutputStream o = c.getOutputStream();
+            String kabul = Base64.encodeToString(MessageDigest.getInstance("SHA-1").digest(
+                    (anahtar + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes(StandardCharsets.US_ASCII)), Base64.NO_WRAP);
+            o.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                    + "Sec-WebSocket-Accept: " + kabul + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            o.flush();
+            s.fare.hazirla();
+            String m;
+            while ((m = cerceve(in)) != null) {
+                String[] p = m.split(" ");
+                switch (p[0]) {
+                    case "m":
+                        if (p.length == 4) s.fare.hareket(adim(p[1]), adim(p[2]), adim(p[3]));
+                        break;
+                    case "b":
+                        if (p.length == 2) s.fare.dugme(sayi(p[1], 0) & 3);
+                        break;
+                    case "p": {
+                        byte[] d = (Adb.HAZIR.equals(s.fare.adbDurumu()) || Fare.KAPALI.equals(s.fare.durum)
+                                ? s.fare.durum : s.fare.adbDurumu()).getBytes(StandardCharsets.US_ASCII);
+                        o.write(0x81);
+                        o.write(d.length);
+                        o.write(d);
+                        o.flush();
+                        break;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            fareSayisi.decrementAndGet();
+            s.fare.dugme(0); // baglanti koparken dugme basili kalmasin
+            kapat(c);
+        }
+    }
+
+    private static int adim(String v) {
+        return Math.max(-2000, Math.min(2000, sayi(v, 0)));
+    }
+
+    /** Telefondan gelen kisa metin cercevesini okur (RFC 6455); kapanista null doner. */
+    private static String cerceve(InputStream in) throws IOException {
+        int b0 = in.read(), b1 = in.read();
+        if (b0 < 0 || b1 < 0 || (b0 & 15) == 8) return null;
+        int n = b1 & 127;
+        if (n > 125 || (b1 & 128) == 0) throw new IOException("beklenmeyen cerceve");
+        byte[] v = new byte[4 + n];
+        for (int i = 0; i < v.length; ) {
+            int r = in.read(v, i, v.length - i);
+            if (r < 0) return null;
+            i += r;
+        }
+        for (int i = 0; i < n; i++) v[4 + i] ^= v[i & 3];
+        return (b0 & 15) == 1 ? new String(v, 4, n, StandardCharsets.US_ASCII) : "";
     }
 
     /** Duvar kagidi yukleme: govde ancak PIN dogruysa okunur. */
@@ -184,13 +277,20 @@ final class HttpServer {
         if (red != 0) return pinReddi(red);
 
         switch (yol) {
-            case "/api/durum":
+            case "/api/durum": {
+                android.content.pm.ApplicationInfo son = Apps.sonAcilan(s, prefs);
                 return json(200, new JSONObject()
+                        .put("son", son == null ? JSONObject.NULL : new JSONObject().put("p", son.packageName)
+                                .put("a", s.getPackageManager().getApplicationLabel(son).toString()))
                         .put("adb", s.adb.durum)
                         .put("adbMetin", s.adb.durumMetni())
                         .put("uyku", s.uykuKalan())
                         .put("uykuSn", s.uykuKalanMs() / 1000)
                         .put("tema", prefs.tema()));
+            }
+            case "/api/slayt":
+                MainActivity.slaytIste(s);
+                return tamam();
             case "/api/tema": {
                 // TV ile telefon ayni temayi kullanir; telefon degistirirse TV ekrani da aninda degisir.
                 String t = q.get("t");

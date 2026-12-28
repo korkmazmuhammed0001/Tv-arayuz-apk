@@ -46,6 +46,7 @@ h3{font-size:18px;color:var(--mavi);margin:22px 2px 10px}section>h3:first-child{
 .hizli button{flex:none;width:56px;height:56px;border-radius:14px;border:2px solid var(--kenar);background:var(--card);padding:0;display:grid;place-items:center;transition:transform .1s;color:var(--mavi)}
 .hizli button.uydu{width:auto;display:flex;align-items:center;gap:8px;padding:0 14px 0 12px;background:var(--sahne);border-color:var(--sahne);color:#fff;font-size:16px}
 .hizli button.uydu{border-color:var(--kenar)}
+.hizli button.genis{width:auto;max-width:190px;display:flex;align-items:center;gap:8px;padding:0 14px 0 10px;font-size:15px;color:var(--fg)}.genis span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hizli img{width:36px;height:36px;border-radius:8px;pointer-events:none}
 
 .pad{position:relative;flex:none;width:clamp(180px,calc(100vh - 470px),min(76vw,320px));width:clamp(180px,calc(100dvh - 470px),min(76vw,320px));aspect-ratio:1;margin:0 auto;border-radius:50%;touch-action:none;background:var(--card);border:2px solid var(--kenar)}
@@ -55,6 +56,17 @@ h3{font-size:18px;color:var(--mavi);margin:22px 2px 10px}section>h3:first-child{
 .pad>svg.yan{color:#c8102e}
 .ok{position:absolute;inset:30%;border-radius:50%;background:var(--dolu);color:var(--doluyazi);display:grid;place-items:center;font:600 21px Geist,system-ui,sans-serif;transition:transform .08s;pointer-events:none}
 .ok.bas{transform:scale(.92);background:#c8102e;color:#fff}
+
+/* Fare modu: pedin yerine dokunmatik alan ve kaydirma seridi gelir, yukseklik degismez */
+.padkutu{position:relative;flex:none;--boy:clamp(180px,calc(100vh - 470px),min(76vw,320px));--boy:clamp(180px,calc(100dvh - 470px),min(76vw,320px))}
+.btn.modDugme{position:absolute;right:0;top:0;width:60px;min-height:60px;padding:0;font-size:13px;z-index:1}
+.fare,.teker{display:none;height:var(--boy);border:2px solid var(--kenar);border-radius:22px;background:var(--card);touch-action:none}
+.faremod .pad{display:none}
+.faremod .fare{display:grid;place-items:center;margin-right:70px;text-align:center}
+.faremod .teker{position:absolute;right:0;top:70px;width:60px;height:calc(var(--boy) - 70px);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:6px 0;font:600 13px Geist,system-ui,sans-serif;color:var(--soluk)}
+.teker svg{color:var(--mavi)}
+.fare p{margin:0;padding:0 18px;color:var(--soluk);font-size:15px;pointer-events:none}
+.fare.dokun,.teker.dokun{border-color:var(--mavi)}.fare.tik{border-color:#c8102e;background:var(--cip)}
 
 .btn{width:100%;min-height:52px;padding:0 8px;border-radius:14px;border:2px solid var(--kenar);background:var(--card);font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px;transition:transform .1s}
 .btn svg{color:var(--mavi)}
@@ -105,5 +117,5 @@ input.pin{display:block;width:200px;height:64px;margin:0 auto 6px;font:600 30px 
 #pinEkran img{object-fit:contain}#pinEkran b{font-size:22px}#pinEkran .btn{width:200px}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translateX(-50%);width:max-content;max-width:92vw;background:#222a35;color:#fff;border:1px solid #ffffff2e;padding:11px 18px;border-radius:22px;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:10}
 .toast.on{opacity:1}
-@media (max-height:600px){.hizli{display:none}.pad{width:clamp(170px,calc(100vh - 400px),76vw)}.kol button{min-height:44px}.orta .btn{min-height:36px}}
+@media (max-height:600px){.hizli{display:none}.pad{width:clamp(170px,calc(100vh - 400px),76vw)}.padkutu{--boy:clamp(170px,calc(100vh - 400px),76vw)}.kol button{min-height:44px}.orta .btn{min-height:36px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}

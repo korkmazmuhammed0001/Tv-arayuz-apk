@@ -226,6 +226,144 @@ pad.addEventListener('pointerup', (e) => {
 });
 pad.addEventListener('pointercancel', () => { clearTimeout(uzunZ); bitti = true; });
 
+// ---- Geri: kisa basis geri; basili tutunca TV Bro'nun "dogrudan gezinme" modundan cikar (97 = B tusu) ----
+let geriZ = 0;
+$('#geri').addEventListener('pointerdown', () => {
+  clearTimeout(geriZ);
+  geriZ = setTimeout(() => { geriZ = 0; tus(97, true); }, 600);
+});
+$('#geri').addEventListener('pointerup', () => { if (geriZ) { clearTimeout(geriZ); geriZ = 0; tus(4); } });
+$('#geri').addEventListener('pointercancel', () => { clearTimeout(geriZ); geriZ = 0; });
+$('#geri').addEventListener('click', (e) => { if (e.detail === 0) tus(4); }); // klavye ve ekran okuyucu
+
+// ---- Fare modu: TV'ye gercek fare gibi baglanir (WebSocket /api/fare) ----
+const fareAlan = $('#fare'), FARE_IPUCU = 'Parmağınızı gezdirin, dokununca tıklar';
+let fareAcik = false, ws = null, wsZ = 0, bx = 0, by = 0, bt = 0, cizim = 0;
+function fareYaz(m) { $('#fareYazi').textContent = m; }
+function fareYolla(m) {
+  if (ws && ws.readyState === 1) ws.send(m);
+}
+function fareBaglan() {
+  clearTimeout(wsZ);
+  if (!fareAcik || document.hidden || ws || !pin) return;
+  // PIN sorulurken denenmez: her yanlis deneme sayilir, telefon kilitlenir.
+  if ($('#pinEkran').classList.contains('on')) { wsZ = setTimeout(fareBaglan, 1500); return; }
+  fareYaz('Fare bağlanıyor');
+  const w = ws = new WebSocket('ws://' + location.host + '/api/fare?k=' + encodeURIComponent(pin));
+  let soru = 0;
+  const sor = () => { if (w.readyState === 1) w.send('p'); };
+  w.onopen = () => { clearInterval(soru); setTimeout(sor, 900); soru = setInterval(sor, 15000); };
+  w.onmessage = (e) => {
+    fareYaz(e.data === 'yok' ? 'Bu TV fareyi desteklemiyor. Yön tuşlarını kullanın.'
+      : e.data === 'onay-bekliyor' ? 'TV ekranındaki izin sorusunu onaylayın'
+        : e.data === 'adb-yok' ? "TV'de ağ hata ayıklaması kapalı, fare çalışmaz" : FARE_IPUCU);
+    if (e.data === 'baglaniyor' || e.data === 'onay-bekliyor') setTimeout(sor, 2000);
+  };
+  w.onclose = () => {
+    clearInterval(soru);
+    if (ws !== w) return;
+    ws = null;
+    if (fareAcik) { fareYaz('Fare bağlantısı koptu, yeniden deneniyor'); wsZ = setTimeout(fareBaglan, 1500); }
+  };
+}
+function fareMod(ac) {
+  fareAcik = ac;
+  $('#padKutu').classList.toggle('faremod', ac);
+  $('#modDugme').setAttribute('aria-pressed', ac);
+  $('#modDugme use').setAttribute('href', ac ? '#i-yon' : '#i-fare');
+  $('#modDugme span').textContent = ac ? 'Tuşlar' : 'Fare';
+  if (ac) fareBaglan();
+  else if (ws) { const w = ws; ws = null; w.close(); }
+}
+$('#modDugme').addEventListener('click', () => { titre(); fareMod(!fareAcik); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (ws) { const w = ws; ws = null; w.close(); } } else fareBaglan();
+});
+
+// Hareketler ekran yenilemesi basina bir kez yollanir; ag tikanirsa birikir, kuyruk olusmaz.
+function fareAkit() {
+  cizim = 0;
+  if (!ws || ws.readyState !== 1) { bx = by = bt = 0; return; }
+  if (ws.bufferedAmount > 256) { cizim = requestAnimationFrame(fareAkit); return; }
+  const x = Math.trunc(bx), y = Math.trunc(by), t = Math.trunc(bt);
+  if (!x && !y && !t) return;
+  bx -= x; by -= y; bt -= t;
+  fareYolla('m ' + x + ' ' + y + ' ' + t);
+}
+function fareOyna(x, y, t) {
+  bx += x; by += y; bt += t;
+  if (!cizim) cizim = requestAnimationFrame(fareAkit);
+}
+function fareDugme(d) {
+  if (cizim) { cancelAnimationFrame(cizim); fareAkit(); } // once hareket, sonra tik
+  fareYolla('b ' + d);
+}
+
+const parmak = new Map();
+let gezdi = 0, ikili = false, surukle = false, tutZ = 0;
+const TEKER_ADIM = 26; // bu kadar piksel kaydirma = tekerlekte bir dis
+fareAlan.addEventListener('pointerdown', (e) => {
+  try { fareAlan.setPointerCapture(e.pointerId); } catch (h) {}
+  parmak.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp });
+  fareAlan.classList.add('dokun');
+  clearTimeout(tutZ);
+  if (parmak.size > 1) { ikili = true; return; }
+  gezdi = 0; ikili = false;
+  tutZ = setTimeout(() => { surukle = true; titre(); fareAlan.classList.add('tik'); fareDugme(1); }, 500);
+});
+fareAlan.addEventListener('pointermove', (e) => {
+  const p = parmak.get(e.pointerId);
+  if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y, dt = Math.max(1, e.timeStamp - p.t);
+  p.x = e.clientX; p.y = e.clientY; p.t = e.timeStamp;
+  gezdi += Math.hypot(dx, dy);
+  if (gezdi > 8) clearTimeout(tutZ);
+  if (ikili) { if (!surukle) fareOyna(0, 0, dy / parmak.size / TEKER_ADIM); return; }
+  // Yavas harekette hassas, hizli harekette ekrani tek kaydirmada gecer.
+  const kat = 1.3 + Math.min(2.2, Math.hypot(dx, dy) / dt * 2);
+  fareOyna(dx * kat, dy * kat, 0);
+});
+function fareBirak(e, iptal) {
+  if (!parmak.delete(e.pointerId)) return;
+  if (parmak.size) return;
+  clearTimeout(tutZ);
+  fareAlan.classList.remove('dokun', 'tik');
+  if (surukle) { surukle = false; fareDugme(0); return; }
+  if (iptal || ikili || gezdi > 8) return;
+  titre();
+  fareAlan.classList.add('tik');
+  setTimeout(() => fareAlan.classList.remove('tik'), 140);
+  fareDugme(1);
+  setTimeout(() => fareDugme(0), 60);
+}
+fareAlan.addEventListener('pointerup', (e) => fareBirak(e, false));
+fareAlan.addEventListener('pointercancel', (e) => fareBirak(e, true));
+
+let tekerY = null;
+$('#teker').addEventListener('pointerdown', (e) => {
+  try { $('#teker').setPointerCapture(e.pointerId); } catch (h) {}
+  tekerY = e.clientY; gezdi = 0;
+  $('#teker').classList.add('dokun');
+});
+$('#teker').addEventListener('pointermove', (e) => {
+  if (tekerY === null) return;
+  const dy = e.clientY - tekerY;
+  tekerY = e.clientY; gezdi += Math.abs(dy);
+  fareOyna(0, 0, dy / TEKER_ADIM);
+});
+$('#teker').addEventListener('pointerup', (e) => {
+  if (tekerY === null) return;
+  // Okun ustune kisa dokunus: o yone uc dis kaydir.
+  if (gezdi < 8) {
+    const r = $('#teker').getBoundingClientRect();
+    titre();
+    fareOyna(0, 0, e.clientY < r.top + r.height / 2 ? 3 : -3);
+  }
+  tekerY = null;
+  $('#teker').classList.remove('dokun');
+});
+$('#teker').addEventListener('pointercancel', () => { tekerY = null; $('#teker').classList.remove('dokun'); });
+
 // ---- Bilgisayar klavyesi ----
 const KLAVYE = { ArrowUp: 19, ArrowDown: 20, ArrowLeft: 21, ArrowRight: 22, Enter: 23, Escape: 4 };
 document.addEventListener('keydown', (e) => {
@@ -265,22 +403,29 @@ function yazi(m) {
   s.textContent = m;
   return s;
 }
-let sonListe = '';
+let sonListe = '', hizliKaynak = [], hizliUyg = [], sonUyg = null;
+const uAc = (u) => () => gonder('ac?p=' + encodeURIComponent(u.p), '', u.a + ' açılıyor').then(durumSor);
+const kAc = (k) => () => gonder('kaynak?id=' + encodeURIComponent(k.id), '', k.a + ' açılıyor');
+const kSimge = (k) => simge(k.id === 'uydu' ? 'i-uydu' : /^HDMI/i.test(k.a) ? 'i-hdmi' : 'i-giris');
+// Ust serit: son acilan uygulama, slayt, sonra TV'deki sirayla uygulamalar.
+function hizliCiz() {
+  $('#hizli').replaceChildren(
+    ...hizliKaynak.filter((k) => k.id === 'uydu').map((k) => dugme('uydu', k.a, [kSimge(k), yazi(k.a)], kAc(k))),
+    ...(sonUyg ? [dugme('genis', 'Son açılan: ' + sonUyg.a, [ikon(sonUyg.p), yazi(sonUyg.a)], uAc(sonUyg))] : []),
+    dugme('genis', 'Slaytı başlat', [simge('i-slayt'), yazi('Slayt')], () => gonder('slayt', '', 'Slayt başladı')),
+    ...hizliUyg.filter((u) => !sonUyg || u.p !== sonUyg.p).slice(0, 10).map((u) => dugme('', u.a, [ikon(u.p)], uAc(u))));
+}
 function listeleriAl() {
   Promise.all([api('kaynaklar'), api('uygulamalar')]).then(([kaynak, uyg]) => {
     const imza = JSON.stringify([kaynak, uyg]);
     if (imza === sonListe) return; // degismediyse yeniden cizip titretme
     sonListe = imza;
-    const kAc = (k) => () => gonder('kaynak?id=' + encodeURIComponent(k.id), '', k.a + ' açılıyor');
-    const uAc = (u) => () => gonder('ac?p=' + encodeURIComponent(u.p), '', u.a + ' açılıyor');
-    const kSimge = (k) => simge(k.id === 'uydu' ? 'i-uydu' : /^HDMI/i.test(k.a) ? 'i-hdmi' : 'i-giris');
     $('#kaynakBaslik').hidden = !kaynak.length;
     $('#kaynakListe').replaceChildren(...kaynak.map((k) => dugme('btn' + (k.id === 'uydu' ? ' uydu' : ''), k.a,
       [kSimge(k), yazi(k.a)], kAc(k))));
     $('#uygListe').replaceChildren(...uyg.map((u) => dugme('uyg', u.a, [ikon(u.p), yazi(u.a)], uAc(u))));
-    $('#hizli').replaceChildren(
-      ...kaynak.filter((k) => k.id === 'uydu').map((k) => dugme('uydu', k.a, [kSimge(k), yazi(k.a)], kAc(k))),
-      ...uyg.slice(0, 10).map((u) => dugme('', u.a, [ikon(u.p)], uAc(u))));
+    hizliKaynak = kaynak; hizliUyg = uyg;
+    hizliCiz();
   }).catch(() => {});
 }
 
@@ -417,6 +562,7 @@ function durumYaz(d) {
   if (typeof d.uykuSn === 'number') uykuBitis = d.uykuSn > 0 ? Date.now() + d.uykuSn * 1000 : 0;
   altYazi();
   if (d.tema && d.tema !== tema) temaUygula(d.tema);
+  if (d.son !== undefined && JSON.stringify(d.son) !== JSON.stringify(sonUyg)) { sonUyg = d.son; if (sonListe) hizliCiz(); }
   if (!d.adb) return;
   uyar(d.adb === 'hazir' ? '' : d.adb === 'onay-bekliyor'
     ? 'TV ekranında "USB hata ayıklamaya izin verilsin mi?" sorusu çıktı. "Her zaman izin ver"i işaretleyip onaylayın.'

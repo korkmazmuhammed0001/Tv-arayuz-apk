@@ -59,6 +59,7 @@ public class MainActivity extends Activity {
     private static volatile MainActivity onPlanda;
     /** Mac karti ya da duvar kagidi telefondan degistikce artar; ekran geride kaldiysa yeniden kurulur. */
     private static volatile int gorunumSurumu;
+    private static volatile boolean slaytIstendi;
     private static final Locale TR = new Locale("tr", "TR");
 
     private Prefs prefs;
@@ -68,6 +69,8 @@ public class MainActivity extends Activity {
     private TextView macSayaci;
     /** Karttaki mac; siradaki maca gecince kart yeniden cizilir. */
     private String macKimligi;
+    /** Kaynak kartlari gosteriliyorsa mac ince bir satirdir; yoksa ustteki uc buyuk karttan biridir. */
+    private boolean kaynakVar;
     private Slayt slayt;
     /** Ekran koruyucuyu kapatan tusun birakilmasi da yutulur, yoksa secili karti acardi. */
     private int yutulanTus = -1;
@@ -138,6 +141,10 @@ public class MainActivity extends Activity {
         h.removeCallbacks(saatGorevi);
         h.post(saatGorevi);
         slaytSayaci();
+        if (slaytIstendi) {
+            slaytIstendi = false;
+            h.post(slayt::baslat);
+        }
         Guncelleme.denetle(this, false, b -> eylemleriDoldur());
     }
 
@@ -209,6 +216,17 @@ public class MainActivity extends Activity {
         // Acik bir pencere varken baslamaz, sayac yeniden kurulur.
         if (hasWindowFocus()) slayt.baslat();
         else slaytSayaci();
+    }
+
+    /** Telefondan slayt: ana ekran acik degilse once o acilir. */
+    static void slaytIste(Context c) {
+        MainActivity a = onPlanda;
+        if (a != null) {
+            a.runOnUiThread(() -> a.slayt.baslat());
+            return;
+        }
+        slaytIstendi = true;
+        c.startActivity(new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
     private void slaytAyari() {
@@ -358,6 +376,7 @@ public class MainActivity extends Activity {
         tarih.setPadding(0, px(6), 0, 0);
         bilgi = Ui.yazi(this, "", 16, t.soluk, false);
         bilgi.setPadding(0, px(12), 0, 0);
+        for (TextView y : new TextView[]{saat, tarih, bilgi}) y.setGravity(Gravity.END);
         saatKutusu.addView(saat);
         saatKutusu.addView(tarih);
         saatKutusu.addView(bilgi);
@@ -448,6 +467,7 @@ public class MainActivity extends Activity {
         boolean acik = !prefs.kaynaklarAcik();
         prefs.kaynaklarAyarla(acik);
         kaynaklariDoldur();
+        macDoldur();
         if (getCurrentFocus() == null) ilkKartaOdaklan();
         Toast.makeText(this, !acik ? "Kaynak kartları kapatıldı"
                 : Sources.liste(this).isEmpty() ? "Bu TV'de gösterilecek kaynak bulunamadı"
@@ -457,8 +477,11 @@ public class MainActivity extends Activity {
     private void kaynaklariDoldur() {
         View odak = getCurrentFocus();
         if (odak != null && String.valueOf(odak.getTag()).startsWith("k:")) sonSecim = odak.getTag();
-        kaynaklar.removeAllViews();
         List<Sources.Kaynak> hepsi = Sources.liste(this);
+        boolean vardi = kaynakVar;
+        kaynakVar = !hepsi.isEmpty();
+        if (!kaynakVar && !vardi) return; // yeri macDoldur() doldurur
+        kaynaklar.removeAllViews();
         List<Sources.Kaynak> kalan = new ArrayList<>(hepsi);
         if (!hepsi.isEmpty() && hepsi.get(0).yayin) {
             kaynaklar.addView(yayinKarti(kalan.remove(0)),
@@ -476,9 +499,6 @@ public class MainActivity extends Activity {
             }
             kaynaklar.addView(g);
         }
-        // TV girisi olmayan cihazda (orn. TV kutusu) saat sola gecer, bosluk kalmaz.
-        saatKutusu.setGravity(Gravity.CENTER_VERTICAL);
-        for (TextView y : new TextView[]{saat, tarih, bilgi}) y.setGravity(hepsi.isEmpty() ? Gravity.START : Gravity.END);
     }
 
     /** Ekranin ana eylemi: canli yayina don. */
@@ -538,11 +558,111 @@ public class MainActivity extends Activity {
 
     /** Mac girilmemisse kart, siradaki maci eklemeye cagirir. */
     private void macDoldur() {
-        View odak = macKutusu.getFocusedChild();
+        View odak = getCurrentFocus();
+        Object secili = odak == null ? null : odak.getTag();
         macKutusu.removeAllViews();
         macSayaci = null;
         final Mac m = Fikstur.goster(this, prefs);
         macKimligi = kimlik(m);
+        if (kaynakVar) {
+            macSatiri(m);
+        } else {
+            kaynaklar.removeAllViews();
+            kaynaklar.addView(macKarti(m), new LinearLayout.LayoutParams(Ui.disOlcu(this, 480), Ui.disOlcu(this, 196)));
+            LinearLayout yan = new LinearLayout(this);
+            yan.setOrientation(LinearLayout.VERTICAL);
+            yan.setClipChildren(false);
+            yan.addView(sonAcilanKarti(), new LinearLayout.LayoutParams(Ui.disOlcu(this, 270), Ui.disOlcu(this, 90)));
+            yan.addView(yanKart("slayt", R.drawable.s_resim, null, "Ekran koruyucu", "Slaytı başlat", slayt::baslat),
+                    new LinearLayout.LayoutParams(Ui.disOlcu(this, 270), Ui.disOlcu(this, 90)));
+            kaynaklar.addView(yan);
+        }
+        if ("mac".equals(secili) || "son".equals(secili) || "slayt".equals(secili)) {
+            View v = getWindow().getDecorView().findViewWithTag(secili);
+            if (v != null) v.requestFocus();
+        }
+    }
+
+    /** Ustteki buyuk kart: siradaki mac ve geri sayim. */
+    private FrameLayout macKarti(Mac m) {
+        Ui.Tema t = Ui.t();
+        FrameLayout kart = Ui.kart(this, 0xFF090A0C, t.koyu ? t.kenar : 0xFF090A0C, 18);
+        FrameLayout ic = Ui.ic(kart);
+        View resim = new View(this);
+        resim.setBackground(new ZeminResmi(this, false, t.sahne, false));
+        ic.addView(resim);
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(px(24), px(18), px(24), px(18));
+        LinearLayout ust = new LinearLayout(this);
+        ust.setGravity(Gravity.CENTER_VERTICAL);
+        ust.addView(Ui.simge(this, R.drawable.s_takvim, Color.WHITE), new LinearLayout.LayoutParams(px(26), px(26)));
+        TextView tur = Ui.yazi(this, m == null || m.tur.isEmpty() ? "Sıradaki maç" : m.tur, 18, 0xE6FFFFFF, false);
+        tur.setPadding(px(10), 0, 0, 0);
+        ust.addView(tur);
+        l.addView(ust);
+        l.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+        TextView ad = Ui.yazi(this, m == null ? "BEŞİKTAŞ" : m.baslik(), 27, Color.WHITE, true);
+        ad.setMaxLines(2);
+        ad.setEllipsize(TextUtils.TruncateAt.END);
+        l.addView(ad);
+        TextView zaman = Ui.yazi(this, m == null ? "Maçı eklemek için OK'a basın" : m.zamanYazi(), 18, 0xE6FFFFFF, false);
+        zaman.setPadding(0, px(3), 0, 0);
+        l.addView(zaman);
+        if (m != null) {
+            macSayaci = Ui.yazi(this, m.geriSayim(), 22, Color.WHITE, true);
+            macSayaci.setPadding(0, px(3), 0, 0);
+            l.addView(macSayaci);
+        }
+        ic.addView(l);
+        macBagla(kart, m);
+        return kart;
+    }
+
+    private FrameLayout sonAcilanKarti() {
+        android.content.pm.ApplicationInfo a = Apps.sonAcilan(this, prefs);
+        if (a == null) return yanKart("son", R.drawable.s_tv, null, "En son açılan", "Henüz yok",
+                () -> Toast.makeText(this, "Açtığınız son uygulama burada durur", Toast.LENGTH_SHORT).show());
+        String ad = getPackageManager().getApplicationLabel(a).toString();
+        return yanKart("son", 0, getPackageManager().getApplicationIcon(a), "En son açılan", ad, () -> {
+            if (!Apps.ac(this, a.packageName)) Toast.makeText(this, ad + " açılamadı", Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    private FrameLayout yanKart(String etiket, int simge, android.graphics.drawable.Drawable ikon, String ust, String alt, Runnable is) {
+        Ui.Tema t = Ui.t();
+        FrameLayout k = Ui.kart(this, false, 16);
+        LinearLayout l = new LinearLayout(this);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setPadding(px(16), 0, px(14), 0);
+        ImageView resim = ikon == null ? null : new ImageView(this);
+        if (resim != null) resim.setImageDrawable(ikon);
+        l.addView(resim != null ? resim : Ui.simge(this, simge, t.vurgu), new LinearLayout.LayoutParams(px(42), px(42)));
+        LinearLayout y = new LinearLayout(this);
+        y.setOrientation(LinearLayout.VERTICAL);
+        y.setPadding(px(14), 0, 0, 0);
+        y.addView(Ui.yazi(this, ust, 15, t.soluk, false));
+        TextView ad = Ui.yazi(this, alt, 20, t.metin, true);
+        ad.setSingleLine(true);
+        ad.setEllipsize(TextUtils.TruncateAt.END);
+        y.addView(ad);
+        l.addView(y, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Ui.ic(k).addView(l, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        k.setTag(etiket);
+        k.setContentDescription(ust + ": " + alt);
+        k.setOnClickListener(v -> is.run());
+        return k;
+    }
+
+    private void macBagla(FrameLayout k, Mac m) {
+        k.setTag("mac");
+        k.setContentDescription(m == null ? "Sıradaki maçı ekle" : m.baslik());
+        k.setOnClickListener(v -> maclar());
+    }
+
+    /** Kaynak kartlari acikken mac altta ince bir satirdir. */
+    private void macSatiri(Mac m) {
         String baslik = m == null ? "BEŞİKTAŞ" : m.baslik();
         Ui.Tema t = Ui.t();
         FrameLayout k = Ui.kart(this, false, 16);
@@ -563,11 +683,8 @@ public class MainActivity extends Activity {
         }
         Ui.ic(k).addView(l, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
-        k.setTag("mac");
-        k.setContentDescription(m == null ? "Sıradaki maçı ekle" : baslik);
-        k.setOnClickListener(v -> maclar());
+        macBagla(k, m);
         macKutusu.addView(k, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.disOlcu(this, 58)));
-        if (odak != null) k.requestFocus();
     }
 
     private static String kimlik(Mac m) {

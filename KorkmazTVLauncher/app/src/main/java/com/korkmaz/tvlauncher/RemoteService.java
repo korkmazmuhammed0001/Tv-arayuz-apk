@@ -23,6 +23,7 @@ public class RemoteService extends Service {
     private static volatile RemoteService ornek;
 
     Adb adb;
+    Fare fare;
     private Prefs prefs;
     private HttpServer sunucu;
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -53,6 +54,7 @@ public class RemoteService extends Service {
 
         prefs = new Prefs(this);
         adb = new Adb(this);
+        fare = new Fare(this, adb);
         // Android servisi bellek icin kapatip yeniden baslatmis olabilir; kurulu zamanlayici kaybolmasin.
         uykuPlanla();
         // Telefondan uygulama/kaynak acarken arka plan engeline takilmamak icin
@@ -75,6 +77,7 @@ public class RemoteService extends Service {
         ornek = null;
         h.removeCallbacks(uykuGorevi);
         sunucu.durdur();
+        fare.kapat();
         adb.kapat();
         super.onDestroy();
     }

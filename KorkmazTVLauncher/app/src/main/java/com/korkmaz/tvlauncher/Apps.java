@@ -3,6 +3,7 @@ package com.korkmaz.tvlauncher;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.drawable.Drawable;
@@ -80,6 +81,17 @@ final class Apps {
         }
     }
 
+    /** Son acilan uygulama; hic acilmadiysa, silindiyse, kapatildiysa ya da gizlendiyse null. */
+    static ApplicationInfo sonAcilan(Context c, Prefs prefs) {
+        String paket = prefs.sonAcilan();
+        try {
+            ApplicationInfo a = c.getPackageManager().getApplicationInfo(paket, 0);
+            return a.enabled && !prefs.gizliler().contains(paket) ? a : null;
+        } catch (PackageManager.NameNotFoundException e) {
+            return null;
+        }
+    }
+
     static boolean ac(Context c, String paket) {
         PackageManager pm = c.getPackageManager();
         Intent i = pm.getLeanbackLaunchIntentForPackage(paket);
@@ -88,6 +100,7 @@ final class Apps {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             c.startActivity(i);
+            new Prefs(c).sonAcilanAyarla(paket);
             return true;
         } catch (ActivityNotFoundException | SecurityException e) {
             return false;

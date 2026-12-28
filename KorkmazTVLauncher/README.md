@@ -4,7 +4,9 @@
 
 - **Yerleşik uygulamaları kapatma:** Netflix, Prime Video gibi silinmeyen uygulamalar bilgisayarsız kapatılır, istenirse geri açılır. (Ayarlar > Yerleşik uygulamalar ya da kartta OK'a basılı tutun.)
 - **Telefon kumandası:** TV'de **Telefon** düğmesine basıp QR kodu okutun. Telefon ve TV aynı Wi-Fi'da olmalı.
+- **Fare modu:** Telefon kumandasındaki **Fare** düğmesi yön pedini dokunmatik alana çevirir. TV telefonu gerçek bir USB fare olarak görür (`Fare.java`), tarayıcıda da çalışır. Hata ayıklama izni gerekir, her TV desteklemeyebilir.
 - **Maç günü kartı:** Beşiktaş'ın sıradaki maçı ve geri sayım kendiliğinden gelir. Kartta OK'a basınca sonraki maçlar görünür, istenirse elle maç girilir.
+- **Üstteki kartlar:** Sıradaki maç, en son açılan uygulama ve slayt. Kaynak kartları açılırsa yerlerini onlar alır.
 - **Favoriler:** Uygulamada OK'a basılı tutup **Favorilere ekle**. Favoriler üstte ayrı bir şeritte durur, sırası değiştirilebilir.
 - **Ekran koruyucu:** Dokunulmayınca Beşiktaş duvar kağıtları büyük saatle döner. Süresi Ayarlar'dan değişir ya da kapatılır.
 - **Telefondan duvar kağıdı:** Kumandada **Daha fazla > Fotoğraf seç**.

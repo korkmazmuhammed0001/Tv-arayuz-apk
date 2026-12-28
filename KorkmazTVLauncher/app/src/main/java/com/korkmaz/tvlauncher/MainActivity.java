@@ -94,7 +94,16 @@ public class MainActivity extends Activity {
         @Override
         public void onReceive(Context c, Intent i) {
             listeEski = true;
-            if (hasWindowFocus()) uygulamalariDoldur();
+            // Art arda gelen degisiklikler (guncelleme, cokup acilan uygulama) tek seferde islenir.
+            h.removeCallbacks(listeGorevi);
+            h.postDelayed(listeGorevi, 1500);
+        }
+    };
+    private final Runnable listeGorevi = new Runnable() {
+        @Override
+        public void run() {
+            // Ekranda degilken onResume zaten yeniler.
+            if (listeEski && onPlanda == MainActivity.this) listeyiYenile();
         }
     };
 
@@ -166,6 +175,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         unregisterReceiver(paketAlici);
+        h.removeCallbacks(listeGorevi);
         super.onDestroy();
     }
 
@@ -411,10 +421,10 @@ public class MainActivity extends Activity {
         int gizli = prefs.gizliler().size(), silinen = prefs.kaldirilanlar().size(), dk = prefs.slaytDakika();
         final Mac m = Fikstur.goster(this, prefs);
         new Pencere(this, R.drawable.s_settings, "Ayarlar").yanda()
-                .satir(R.drawable.s_delete, "Yerleşik uygulamalar", "Netflix, Prime Video gibi silinmeyenleri kaldır",
+                .satir(R.drawable.s_delete, "Yerleşik uygulamalar", "Netflix, Prime Video gibi silinmeyenleri kapat",
                         this::yerlesikler)
-                .satir(R.drawable.s_home, "Kaldırılanları geri getir",
-                        silinen == 0 ? "Kaldırılan yok" : silinen + " uygulama", this::kaldirilanlar)
+                .satir(R.drawable.s_home, "Kapatılanları geri aç",
+                        silinen == 0 ? "Kapatılan yok" : silinen + " uygulama", this::kaldirilanlar)
                 .satir(R.drawable.s_visibility_off, "Gizlenen uygulamalar",
                         gizli == 0 ? "Gizlenen yok" : gizli + " uygulama, geri getirmek için seçin", this::gizlenenler)
                 .satir(R.drawable.s_takvim, "Maç günü kartı", m == null ? "Sıradaki maçı ekle" : m.baslik(), this::maclar)
@@ -758,6 +768,16 @@ public class MainActivity extends Activity {
 
     // ---- Uygulamalar ----
 
+    /** Secili kart yeniden kurulan listede de secili kalir. */
+    private void listeyiYenile() {
+        View o = getCurrentFocus();
+        Object secili = o == null ? null : o.getTag();
+        uygulamalariDoldur();
+        if (getCurrentFocus() != null && getCurrentFocus().getTag() == secili) return;
+        if (secili instanceof String) odaklan((String) secili);
+        if (getCurrentFocus() == null) ilkKartaOdaklan();
+    }
+
     private void uygulamalariDoldur() {
         listeEski = false;
         izgara.removeAllViews();
@@ -939,17 +959,16 @@ public class MainActivity extends Activity {
     /** Silinmeyen (sistem) uygulamalarin listesi; gizlenenler de gorunur. */
     private void yerlesikler() {
         Pencere p = new Pencere(this, R.drawable.s_delete, "Yerleşik uygulamalar").yanda()
-                .mesaj("Kaldırmak istediğinizi seçin. Sonradan geri getirebilirsiniz.");
+                .mesaj("Kapatmak istediğinizi seçin. İstediğiniz an geri açabilirsiniz.");
         int n = 0;
         for (final Apps.Uygulama u : Apps.yukle(this, prefs, HARIC, true, true)) {
             if (!Kaldirma.sistemMi(this, u.paket) || Kaldirma.korunuyor(this, u.paket)) continue;
-            long g = Kaldirma.guncellemeBoyutu(this, u.paket);
             p.satir(u.ikon != null ? u.ikon : u.banner, u.ad,
-                    g > 0 ? boyut(g) + " güncelleme silinir" : "Ana ekrandan kalkar, verisi silinir",
+                    prefs.gizliler().contains(u.paket) ? "Gizli" : "Açık",
                     () -> kaldirSor(u.paket, u.ad));
             n++;
         }
-        if (n == 0) p.mesaj("Kaldırılabilecek yerleşik uygulama yok.");
+        if (n == 0) p.mesaj("Kapatılabilecek yerleşik uygulama yok.");
         p.goster();
     }
 
@@ -960,35 +979,43 @@ public class MainActivity extends Activity {
             return;
         }
         if (Kaldirma.korunuyor(this, paket)) {
-            new Pencere(this, R.drawable.s_delete, ad + " kaldırılamaz")
+            new Pencere(this, R.drawable.s_delete, ad + " kapatılamaz")
                     .mesaj("TV'nin çalışması için gerekli. İsterseniz ana ekrandan gizleyebilirsiniz.")
                     .dugme("Tamam", true, null).goster();
             return;
         }
-        new Pencere(this, R.drawable.s_delete, ad + " kaldırılsın mı?")
-                .mesaj("Uygulama, güncellemeleri ve içindeki oturum silinir.\n\n"
-                        + "Fabrika kopyası TV'nin sistem bölümünde kalır, o alan boşalmaz. "
-                        + "Ayarlar'dan geri getirebilirsiniz.")
-                .dugme("Vazgeç", true, null)
-                .dugme("Kaldır", false, () -> kaldir(paket, ad))
+        new Pencere(this, R.drawable.s_delete, ad)
+                .mesaj("Gizle: Yalnızca bu ekrandan kalkar, TV'nin sistemine dokunulmaz. Önerilen budur.\n\n"
+                        + "Kapat: Uygulama hiç çalışmaz. Silinmez, Ayarlar'dan geri açabilirsiniz. "
+                        + "Tanımadığınız uygulamaları kapatmayın.")
+                .dugme("Vazgeç", false, null)
+                .dugme("Kapat", false, () -> kapat(paket, ad))
+                .dugme("Gizle", true, () -> gizle(paket, ad))
                 .goster();
     }
 
-    private void kaldir(final String paket, final String ad) {
+    private void gizle(String paket, String ad) {
+        prefs.gizle(paket, true);
+        prefs.favori(paket, false);
+        uygulamalariDoldur();
+        ilkKartaOdaklan();
+        Toast.makeText(this, ad + " gizlendi. Ayarlar'dan geri getirebilirsiniz.", Toast.LENGTH_LONG).show();
+    }
+
+    private void kapat(final String paket, final String ad) {
         final RemoteService s = hazirServis();
         if (s == null) return;
-        Toast.makeText(this, ad + " kaldırılıyor…", Toast.LENGTH_SHORT).show();
-        final long once = bosAlan();
+        Toast.makeText(this, ad + " kapatılıyor…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
-            final int sonuc = Kaldirma.kaldir(this, s.adb, paket);
-            // Pencere kapanmis olsa da kayit tutulmali, yoksa uygulama geri getirilemez.
-            if (sonuc == Kaldirma.KALDIRILDI || sonuc == Kaldirma.KAPATILDI) prefs.kaldirildi(paket, ad);
+            final int sonuc = Kaldirma.kapat(this, s.adb, paket);
+            // Pencere kapanmis olsa da kayit tutulmali, yoksa uygulama geri acilamaz.
+            if (sonuc == Kaldirma.KAPATILDI) prefs.kaldirildi(paket, ad);
             runOnUiThread(() -> {
                 if (isFinishing()) return;
                 if (sonuc == Kaldirma.IZIN_YOK) {
                     adbYardim(s, paket);
                 } else if (sonuc == Kaldirma.OLMADI) {
-                    new Pencere(this, R.drawable.s_delete, ad + " kaldırılamadı")
+                    new Pencere(this, R.drawable.s_delete, ad + " kapatılamadı")
                             .mesaj("TV buna izin vermedi. Uygulama bilgisi ekranından \"Devre dışı bırak\"ı "
                                     + "deneyin ya da ana ekrandan gizleyin.")
                             .dugme("Kapat", false, null)
@@ -996,29 +1023,27 @@ public class MainActivity extends Activity {
                 } else {
                     uygulamalariDoldur();
                     if (getCurrentFocus() == null) ilkKartaOdaklan();
-                    long acilan = bosAlan() - once;
-                    Toast.makeText(this, ad + (sonuc == Kaldirma.KALDIRILDI ? " kaldırıldı" : " kapatıldı")
-                            + (acilan >= 1L << 20 ? ", " + boyut(acilan) + " boşaldı" : ""), Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, ad + " kapatıldı. Ayarlar'dan geri açabilirsiniz.", Toast.LENGTH_LONG).show();
                 }
             });
-        }, "kaldir").start();
+        }, "kapat").start();
     }
 
     private void kaldirilanlar() {
         final List<String> l = new ArrayList<>(prefs.kaldirilanlar());
         if (l.isEmpty()) {
-            Toast.makeText(this, "Kaldırılan uygulama yok", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Kapatılan uygulama yok", Toast.LENGTH_SHORT).show();
             return;
         }
         String[] adlar = new String[l.size()];
         for (int i = 0; i < adlar.length; i++) adlar[i] = l.get(i).substring(l.get(i).indexOf('|') + 1);
-        new Pencere(this, R.drawable.s_home, "Geri getirmek için seçin").liste(adlar, w -> {
+        new Pencere(this, R.drawable.s_home, "Geri açmak için seçin").liste(adlar, w -> {
             final RemoteService s = hazirServis();
             if (s == null) return;
             final String paket = l.get(w).substring(0, l.get(w).indexOf('|'));
             new Thread(() -> {
                 final int sonuc = Kaldirma.geriGetir(this, s.adb, paket);
-                if (sonuc == Kaldirma.KALDIRILDI) prefs.geriGeldi(paket);
+                if (sonuc == Kaldirma.ACILDI) prefs.geriGeldi(paket);
                 runOnUiThread(() -> {
                     if (isFinishing()) return;
                     if (sonuc == Kaldirma.IZIN_YOK) {
@@ -1027,8 +1052,8 @@ public class MainActivity extends Activity {
                     }
                     uygulamalariDoldur();
                     if (getCurrentFocus() == null) ilkKartaOdaklan();
-                    Toast.makeText(this, adlar[w] + (sonuc == Kaldirma.KALDIRILDI ? " geri geldi"
-                            : " geri getirilemedi, Play Store'dan kurun"), Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, adlar[w] + (sonuc == Kaldirma.ACILDI ? " geri açıldı"
+                            : " geri açılamadı, Play Store'dan kurun"), Toast.LENGTH_LONG).show();
                 });
             }, "geri-getir").start();
         }).goster();
@@ -1084,10 +1109,10 @@ public class MainActivity extends Activity {
     // ---- Diger pencereler ----
 
     private void secenekler(final Apps.Uygulama u) {
-        final boolean favori = prefs.favoriler().contains(u.paket);
+        final boolean favori = prefs.favoriler().contains(u.paket), sistem = Kaldirma.sistemMi(this, u.paket);
         new Pencere(this, R.drawable.s_tv, u.ad)
                 .liste(new String[]{favori ? "Favorilerden çıkar" : "Favorilere ekle",
-                        "Başa taşı", "Gizle", "Kaldır", "Uygulama bilgisi"}, w -> {
+                        "Başa taşı", "Gizle", sistem ? "Kapat" : "Kaldır", "Uygulama bilgisi"}, w -> {
                     if (w == 0) {
                         prefs.favori(u.paket, !favori);
                         uygulamalariDoldur();
@@ -1098,12 +1123,7 @@ public class MainActivity extends Activity {
                         View ilk = izgara.getChildAt(0);
                         if (ilk != null) ((ViewGroup) ilk).getChildAt(0).requestFocus();
                     } else if (w == 2) {
-                        prefs.gizle(u.paket, true);
-                        prefs.favori(u.paket, false);
-                        uygulamalariDoldur();
-                        ilkKartaOdaklan();
-                        Toast.makeText(this, u.ad + " gizlendi. Ayarlar'dan geri getirebilirsiniz.",
-                                Toast.LENGTH_LONG).show();
+                        gizle(u.paket, u.ad);
                     } else if (w == 3) {
                         kaldirSor(u.paket, u.ad);
                     } else {

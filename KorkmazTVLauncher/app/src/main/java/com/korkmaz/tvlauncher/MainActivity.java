@@ -66,6 +66,8 @@ public class MainActivity extends Activity {
     private LinearLayout eylemler, kaynaklar, saatKutusu, macKutusu, favoriKutusu;
     private View favoriBolumu;
     private TextView macSayaci;
+    /** Karttaki mac; siradaki maca gecince kart yeniden cizilir. */
+    private String macKimligi;
     private Slayt slayt;
     /** Ekran koruyucuyu kapatan tusun birakilmasi da yutulur, yoksa secili karti acardi. */
     private int yutulanTus = -1;
@@ -407,7 +409,7 @@ public class MainActivity extends Activity {
     /** Seyrek kullanilan ayarlar: sagdan acilan panel. */
     private void ayarlarPaneli() {
         int gizli = prefs.gizliler().size(), silinen = prefs.kaldirilanlar().size(), dk = prefs.slaytDakika();
-        final Mac m = prefs.mac();
+        final Mac m = Fikstur.goster(this, prefs);
         new Pencere(this, R.drawable.s_settings, "Ayarlar").yanda()
                 .satir(R.drawable.s_delete, "Yerleşik uygulamalar", "Netflix, Prime Video gibi silinmeyenleri kaldır",
                         this::yerlesikler)
@@ -415,7 +417,7 @@ public class MainActivity extends Activity {
                         silinen == 0 ? "Kaldırılan yok" : silinen + " uygulama", this::kaldirilanlar)
                 .satir(R.drawable.s_visibility_off, "Gizlenen uygulamalar",
                         gizli == 0 ? "Gizlenen yok" : gizli + " uygulama, geri getirmek için seçin", this::gizlenenler)
-                .satir(R.drawable.s_takvim, "Maç günü kartı", m == null ? "Sıradaki maçı ekle" : m.baslik(), this::macDuzenle)
+                .satir(R.drawable.s_takvim, "Maç günü kartı", m == null ? "Sıradaki maçı ekle" : m.baslik(), this::maclar)
                 .satir(R.drawable.s_resim, "Ekran koruyucu", dk == 0 ? "Kapalı" : dk + " dakika dokunulmayınca başlar",
                         this::slaytAyari)
                 .satir(R.drawable.s_resim, "Duvar kağıdı", Duvar.var(this) ? "Telefondan yüklenen resim" : "Kartal",
@@ -512,39 +514,68 @@ public class MainActivity extends Activity {
 
     // ---- Mac gunu karti ----
 
-    /** Mac girilmemisse satir yer kaplamaz. */
+    /** Mac girilmemisse kart, siradaki maci eklemeye cagirir. */
     private void macDoldur() {
         View odak = macKutusu.getFocusedChild();
         macKutusu.removeAllViews();
         macSayaci = null;
-        final Mac m = prefs.mac();
-        if (m == null) return;
+        final Mac m = Fikstur.goster(this, prefs);
+        macKimligi = kimlik(m);
+        String baslik = m == null ? "BEŞİKTAŞ" : m.baslik();
         Ui.Tema t = Ui.t();
         FrameLayout k = Ui.kart(this, false, 16);
         LinearLayout l = new LinearLayout(this);
         l.setGravity(Gravity.CENTER_VERTICAL);
         l.setPadding(px(18), 0, px(20), 0);
         l.addView(Ui.simge(this, R.drawable.s_takvim, t.vurgu), new LinearLayout.LayoutParams(px(28), px(28)));
-        TextView ad = Ui.yazi(this, m.baslik(), 22, t.metin, true);
+        TextView ad = Ui.yazi(this, baslik, 22, t.metin, true);
         ad.setSingleLine(true);
         ad.setEllipsize(TextUtils.TruncateAt.END);
         ad.setPadding(px(14), 0, px(18), 0);
         l.addView(ad);
-        l.addView(Ui.yazi(this, m.zaman == 0 ? "Tarih belli değil" : m.yaz("d MMMM EEEE, HH:mm"), 18, t.soluk, false),
+        l.addView(Ui.yazi(this, m == null ? "Sıradaki maçı eklemek için OK'a basın" : m.ayrinti(), 18, t.soluk, false),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        macSayaci = Ui.yazi(this, m.geriSayim(), 22, t.vurgu, true);
-        l.addView(macSayaci);
+        if (m != null) {
+            macSayaci = Ui.yazi(this, m.geriSayim(), 22, t.vurgu, true);
+            l.addView(macSayaci);
+        }
         Ui.ic(k).addView(l, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
         k.setTag("mac");
-        k.setContentDescription(m.baslik());
-        k.setOnClickListener(v -> macDuzenle());
+        k.setContentDescription(m == null ? "Sıradaki maçı ekle" : baslik);
+        k.setOnClickListener(v -> maclar());
         macKutusu.addView(k, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.disOlcu(this, 58)));
         if (odak != null) k.requestFocus();
     }
 
+    private static String kimlik(Mac m) {
+        return m == null ? "" : m.baslik() + m.zaman;
+    }
+
+    /** Siradaki maclar; liste bossa dogrudan elle giris acilir. */
+    private void maclar() {
+        List<Mac> l = Fikstur.kalan(this);
+        final Mac elle = prefs.elleMac();
+        if (l.isEmpty()) {
+            macDuzenle();
+            return;
+        }
+        Ui.Tema t = Ui.t();
+        LinearLayout satirlar = new LinearLayout(this);
+        satirlar.setOrientation(LinearLayout.VERTICAL);
+        for (Mac m : l.subList(0, Math.min(6, l.size()))) {
+            TextView b = Ui.yazi(this, m.baslik(), 19, t.metin, true);
+            b.setPadding(0, px(10), 0, px(3));
+            satirlar.addView(b);
+            satirlar.addView(Ui.yazi(this, m.ayrinti(), 16, t.soluk, false));
+        }
+        Pencere p = new Pencere(this, R.drawable.s_takvim, "Beşiktaş maçları");
+        if (elle != null) p.mesaj("Kartta elle girdiğiniz maç duruyor: " + elle.baslik());
+        p.icerik(satirlar).dugme("Elle maç gir", false, this::macDuzenle).dugme("Kapat", true, null).goster();
+    }
+
     private void macDuzenle() {
-        Mac m = prefs.mac();
+        Mac m = prefs.elleMac();
         macDuzenle(m == null ? "" : m.rakip, m == null ? "" : m.yaz("dd.MM.yyyy"), m == null ? "" : m.yaz("HH:mm"));
     }
 
@@ -564,7 +595,7 @@ public class MainActivity extends Activity {
                 .mesaj("Telefon kumandasında Daha fazla bölümünden de girebilirsiniz.")
                 .icerik(l)
                 .dugme("Vazgeç", false, null);
-        if (prefs.mac() != null) p.dugme("Kartı kaldır", false, () -> {
+        if (prefs.elleMac() != null) p.dugme("Maçı sil", false, () -> {
             prefs.macAyarla("", 0);
             macDoldur();
             if (getCurrentFocus() == null) ilkKartaOdaklan();
@@ -1210,8 +1241,8 @@ public class MainActivity extends Activity {
         Date simdi = new Date();
         saat.setText(new SimpleDateFormat("HH:mm", TR).format(simdi));
         tarih.setText(new SimpleDateFormat("d MMMM EEEE", TR).format(simdi));
-        Mac m = prefs.mac();
-        if (m == null && macSayaci != null) macDoldur();
+        Mac m = Fikstur.goster(this, prefs);
+        if (macKimligi != null && !macKimligi.equals(kimlik(m))) macDoldur();
         else if (m != null && macSayaci != null) macSayaci.setText(m.geriSayim());
         slayt.yaz(saat.getText().toString(), tarih.getText().toString(),
                 m == null ? "" : m.baslik() + "  ·  " + m.geriSayim());

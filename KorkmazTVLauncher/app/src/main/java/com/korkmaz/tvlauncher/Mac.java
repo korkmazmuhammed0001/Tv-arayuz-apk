@@ -14,10 +14,15 @@ final class Mac {
 
     final String rakip;
     final long zaman;
+    final boolean ev;
+    /** Orn. Süper Lig; elle girilen macta bostur. */
+    final String tur;
 
-    Mac(String rakip, long zaman) {
+    Mac(String rakip, long zaman, boolean ev, String tur) {
         this.rakip = rakip;
         this.zaman = zaman;
+        this.ev = ev;
+        this.tur = tur;
     }
 
     /** Rakip adini tek satira indirir, uzunsa kisaltir. */
@@ -46,7 +51,13 @@ final class Mac {
     }
 
     String baslik() {
-        return "BEŞİKTAŞ - " + rakip.toUpperCase(TR);
+        String r = rakip.toUpperCase(TR);
+        return ev ? "BEŞİKTAŞ - " + r : r + " - BEŞİKTAŞ";
+    }
+
+    String ayrinti() {
+        String t = zaman == 0 ? "Tarih belli değil" : yaz("d MMMM EEEE, HH:mm");
+        return tur.isEmpty() ? t : t + "  ·  " + tur;
     }
 
     /** Mactan yarim gun sonra kart kendiliginden kalkar. */

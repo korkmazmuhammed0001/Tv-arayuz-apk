@@ -1,0 +1,99 @@
+package com.korkmaz.tvlauncher;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.text.TextUtils;
+
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/** Kalici ayarlar: telefon PIN'i, gizlenen uygulamalar ve one alinan uygulamalarin sirasi. */
+final class Prefs {
+    private final SharedPreferences sp;
+
+    /** Ilk acilista one alinan uygulamalar (yuklu olanlar). */
+    private static final String VARSAYILAN_SIRA = "com.google.android.youtube.tv,com.netflix.ninja";
+
+    Prefs(Context c) {
+        sp = c.getSharedPreferences("ayarlar", Context.MODE_PRIVATE);
+        if (!sp.getBoolean("hazirlandi", false)) {
+            // PIN her kurulumda rastgele: sabit PIN, agdaki herkese TV'yi actirirdi.
+            sp.edit().putString("pin", String.format(Locale.US, "%04d", new SecureRandom().nextInt(10000)))
+                    .putString("sira", VARSAYILAN_SIRA).putBoolean("hazirlandi", true).commit();
+        }
+    }
+
+    String pin() {
+        return sp.getString("pin", "");
+    }
+
+    /** Kullanicinin sectigi 4 haneli PIN'i kaydeder; gecersizse false doner. */
+    boolean pinAyarla(String p) {
+        if (p == null || !p.matches("\\d{4}")) return false;
+        sp.edit().putString("pin", p).apply();
+        return true;
+    }
+
+    /** Tema TV ile telefon arasinda ortaktir; ikisi de buradan okur. */
+    String tema() {
+        return sp.getString("tema", Ui.TEMALAR[0].ad);
+    }
+
+    void temaAyarla(String ad) {
+        sp.edit().putString("tema", ad).apply();
+    }
+
+    /** Uyku zamanlayicisinin bitis ani (duvar saati, ms); 0 ise kapali. */
+    long uykuBitis() {
+        return sp.getLong("uykuBitis", 0);
+    }
+
+    void uykuBitisAyarla(long ms) {
+        sp.edit().putLong("uykuBitis", ms).apply();
+    }
+
+    Set<String> gizliler() {
+        return new HashSet<>(sp.getStringSet("gizli", Collections.<String>emptySet()));
+    }
+
+    void gizle(String paket, boolean gizli) {
+        Set<String> s = gizliler();
+        if (gizli) s.add(paket); else s.remove(paket);
+        sp.edit().putStringSet("gizli", s).apply();
+    }
+
+    /** Kaldirilan yerlesik uygulamalar, "paket|ad" bicimiyle; geri getirme listesi buradan kurulur. */
+    Set<String> kaldirilanlar() {
+        return new HashSet<>(sp.getStringSet("kaldirilan", Collections.<String>emptySet()));
+    }
+
+    void kaldirildi(String paket, String ad) {
+        Set<String> s = kaldirilanlar();
+        s.add(paket + "|" + ad);
+        sp.edit().putStringSet("kaldirilan", s).apply();
+    }
+
+    void geriGeldi(String paket) {
+        Set<String> s = kaldirilanlar();
+        s.removeIf(x -> x.startsWith(paket + "|"));
+        sp.edit().putStringSet("kaldirilan", s).apply();
+    }
+
+    List<String> sira() {
+        String s = sp.getString("sira", "");
+        return s.isEmpty() ? new ArrayList<String>() : new ArrayList<>(Arrays.asList(s.split(",")));
+    }
+
+    void basaTasi(String paket) {
+        List<String> l = sira();
+        l.remove(paket);
+        l.add(0, paket);
+        sp.edit().putString("sira", TextUtils.join(",", l)).apply();
+    }
+}

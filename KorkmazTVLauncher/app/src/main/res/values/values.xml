@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">KORKMAZ TV</string>
+    <color name="siyah">#FF090A0C</color>
+    <item name="odak_dinleyen" type="id" />
+    <style name="Ana" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/siyah</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:colorAccent">#FFC8102E</item>
+    </style>
+</resources>

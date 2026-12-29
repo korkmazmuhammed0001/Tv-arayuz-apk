@@ -15,8 +15,8 @@ android {
         applicationId = "com.korkmaz.tv"
         minSdk = 26
         targetSdk = 33
-        versionCode = 9
-        versionName = "2.6"
+        versionCode = 11
+        versionName = "2.8"
         buildConfigField("String", "GUNCELLEME_ADRESI", "\"" + (findProperty("guncellemeAdresi")
             ?: "https://github.com/korkmazmuhammed0001/Tv-arayuz-apk/releases/latest/download/surum.json") + "\"")
         buildConfigField("String", "FIKSTUR_ADRESI", "\"" + (findProperty("fiksturAdresi")

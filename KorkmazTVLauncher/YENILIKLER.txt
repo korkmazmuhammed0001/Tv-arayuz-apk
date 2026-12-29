@@ -1,1 +1,1 @@
-Üstte üç kart: sıradaki maç, en son açılan uygulama ve slayt. Telefon kumandasına fare modu geldi: yön pedinin yanındaki Fare düğmesine dokunun.
+Uygulama simgeleri küçültüldü ve sol alta toplandı. Sağ alttaki Claude kartıyla TV içinde sohbet edebilirsiniz (kendi API anahtarınız gerekir).

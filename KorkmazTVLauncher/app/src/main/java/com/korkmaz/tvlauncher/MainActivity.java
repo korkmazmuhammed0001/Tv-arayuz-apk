@@ -80,6 +80,7 @@ public class MainActivity extends Activity {
     /** Baska uygulamaya gidilirken secili olan kart; geri donulunce secim orada kalir. */
     private Object sonSecim;
     private GridLayout izgara;
+    private LinearLayout altSatir;
     private ScrollView kaydir;
     private boolean listeEski = true, ilkPencere = true;
 
@@ -324,13 +325,27 @@ public class MainActivity extends Activity {
         baslik.setPadding(px(8), px(14), px(8), px(4));
         baslik.addView(Ui.yazi(this, "Uygulamalar", 24, t.vurgu, true),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        baslik.addView(Ui.yazi(this, "Favori, gizle ve kaldır için OK'a basılı tutun", 16, t.soluk, false));
-        icerik.addView(baslik);
+        baslik.addView(Ui.yazi(this, "Seçenekler için OK'a basılı tutun", 15, t.soluk, false));
+
+        // Alt bolum: solda kucuk uygulama kartlari, sag kosede Claude.
+        altSatir = new LinearLayout(this);
+        altSatir.setClipChildren(false);
+        LinearLayout sol = new LinearLayout(this);
+        sol.setOrientation(LinearLayout.VERTICAL);
+        sol.setClipChildren(false);
+        sol.addView(baslik);
 
         izgara = new GridLayout(this);
         izgara.setColumnCount(SUTUN);
         izgara.setClipChildren(false);
-        icerik.addView(izgara);
+        sol.addView(izgara);
+        altSatir.addView(sol, new LinearLayout.LayoutParams(SUTUN * Ui.disOlcu(this, 130),
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        altSatir.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(Ui.disOlcu(this, 390), Ui.disOlcu(this, 180));
+        clp.topMargin = px(48);
+        altSatir.addView(claudeKarti(t), clp);
+        icerik.addView(altSatir);
 
         kaydir.addView(icerik);
         kok.addView(kaydir, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -340,6 +355,25 @@ public class MainActivity extends Activity {
         slayt = new Slayt(this);
         tum.addView(slayt);
         return tum;
+    }
+
+    /** Sag alt kose: TV icinde Claude sohbetini acar. */
+    private View claudeKarti(Ui.Tema t) {
+        FrameLayout k = Ui.kart(this, false, 16);
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setPadding(px(28), 0, px(24), 0);
+        l.addView(Ui.yazi(this, "Claude", 36, t.metin, true));
+        TextView alt = Ui.yazi(this, "Sohbet etmek için OK'a basın", 18, t.soluk, false);
+        alt.setPadding(0, px(10), 0, 0);
+        l.addView(alt);
+        Ui.ic(k).addView(l, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        k.setTag("claude");
+        k.setContentDescription("Claude ile sohbet");
+        k.setOnClickListener(v -> startActivity(new Intent(this, SohbetActivity.class)));
+        return k;
     }
 
     private View ustCubuk(Ui.Tema t) {
@@ -914,7 +948,7 @@ public class MainActivity extends Activity {
         favorileriDoldur(hepsi);
         for (final Apps.Uygulama u : hepsi) {
             GridLayout.LayoutParams glp = new GridLayout.LayoutParams();
-            glp.width = Ui.disOlcu(this, 220);
+            glp.width = Ui.disOlcu(this, 130);
             glp.bottomMargin = px(6);
             izgara.addView(uygulamaOgesi(u), glp);
         }
@@ -940,12 +974,12 @@ public class MainActivity extends Activity {
             ic.setBackground(Ui.yuvarlak(t.yuzey2, px(14), 0, 0));
             ImageView iv = new ImageView(this);
             iv.setImageDrawable(u.ikon);
-            ic.addView(iv, new FrameLayout.LayoutParams(px(64), px(64), Gravity.CENTER));
+            ic.addView(iv, new FrameLayout.LayoutParams(px(40), px(40), Gravity.CENTER));
         }
         uygulamaBagla(k, "u:", u, () -> secenekler(u));
-        oge.addView(k, new LinearLayout.LayoutParams(Ui.disOlcu(this, 220), Ui.disOlcu(this, 124)));
+        oge.addView(k, new LinearLayout.LayoutParams(Ui.disOlcu(this, 130), Ui.disOlcu(this, 73)));
 
-        final TextView ad = Ui.yazi(this, u.ad, 17, t.soluk, false);
+        final TextView ad = Ui.yazi(this, u.ad, 13, t.soluk, false);
         ad.setSingleLine(true);
         ad.setEllipsize(TextUtils.TruncateAt.END);
         ad.setPadding(px(10), 0, px(10), 0);
@@ -953,7 +987,7 @@ public class MainActivity extends Activity {
             ad.setTextColor(secili ? t.metin : t.soluk);
             // Ilk siraya donunce, kart ekrana sigiyorsa saat ve adres de gorunsun.
             int sira = izgara.indexOfChild(oge);
-            if (secili && sira >= 0 && sira < SUTUN && izgara.getTop() + oge.getBottom() <= kaydir.getHeight()) {
+            if (secili && sira >= 0 && sira < SUTUN && altSatir.getTop() + izgara.getTop() + oge.getBottom() <= kaydir.getHeight()) {
                 kaydir.post(() -> kaydir.smoothScrollTo(0, 0));
             }
         });
